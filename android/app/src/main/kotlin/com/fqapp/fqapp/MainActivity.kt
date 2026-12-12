@@ -68,6 +68,8 @@ class MainActivity : FlutterActivity() {
         flutterEngine.plugins.add(FanqieAccountPlugin())
         // 官方系统分享是 Intent.ACTION_SEND；没有可分享的应用时回 false。
         flutterEngine.plugins.add(SharePlugin())
+        // 应用内更新：ABI、安装权限、拉起系统安装器，见 AppInstallerPlugin。
+        flutterEngine.plugins.add(AppInstallerPlugin())
         // 整本 TXT 导出：MediaStore.Downloads 或应用外部目录，见 DownloadsPlugin。
         flutterEngine.plugins.add(DownloadsPlugin())
         // 海信墨水屏整屏刷新（压残影）：反射调用厂商 EPD 接口。
