@@ -1855,11 +1855,19 @@ class _RootShellState extends State<RootShell> with TickerProviderStateMixin {
                       ? Colors.black
                       : (!tablet && palette.isMinimal
                             ? palette.surface
+                            : !tablet && palette.isMiuix
+                            ? (palette.dark && !palette.oled
+                                  ? const Color(0xFF18181A)
+                                  : palette.canvas)
                             : palette.canvas),
                   systemNavigationBarDividerColor: dramaOnVideo
                       ? Colors.black
                       : (!tablet && palette.isMinimal
                             ? palette.surface
+                            : !tablet && palette.isMiuix
+                            ? (palette.dark && !palette.oled
+                                  ? const Color(0xFF18181A)
+                                  : palette.canvas)
                             : palette.canvas),
                   systemNavigationBarIconBrightness: lightSystemIcons
                       ? Brightness.light

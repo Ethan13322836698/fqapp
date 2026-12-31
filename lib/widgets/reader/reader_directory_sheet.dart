@@ -2320,6 +2320,7 @@ class _TocPalette {
     AppThemeStyle.archive => 4,
     AppThemeStyle.study => 12,
     AppThemeStyle.expressive => 24,
+    AppThemeStyle.miuix => 16,
   };
   double get coverRadius => isArchive ? 4 : 8;
   double get rowHighlightRadius => expressive

@@ -152,6 +152,9 @@ class AppTheme {
   static const Color accentDark = Color(0xFFF05E47);
   static const Color studyAccent = Color(0xFF3E6A72);
   static const Color studyAccentDark = Color(0xFF7FA9B0);
+  static const Color miuixAccent = Color(0xFF1D6BE8);
+  static const Color miuixAccentVibrant = Color(0xFF3482FF);
+  static const Color miuixAccentDark = Color(0xFF5294FF);
 
   /// Pure black-on-white theme for e-ink (#15/#9). No tonal / seed palette,
   /// no grey scale except black-on-white, no ripple, no page transition.
@@ -401,7 +404,8 @@ class AppTheme {
         theme.extension<ThemeColors>() == null &&
             scheme.brightness == Brightness.light &&
             !tokens.isStudy &&
-            !tokens.isExpressive
+            !tokens.isExpressive &&
+            !tokens.isMiuix
         ? accentStrong
         : scheme.primary;
     final secondary = button.copyWith(
@@ -565,6 +569,174 @@ class AppTheme {
     );
   }
 
+  static ThemeData _miuixTheme(Brightness brightness, bool oled) {
+    const tokens = AppStyleTokens.miuix();
+    final isDark = brightness == Brightness.dark;
+    final primary = isDark ? miuixAccentDark : miuixAccent;
+    final onPrimary = isDark ? const Color(0xFF0A192F) : Colors.white;
+    final canvas = oled
+        ? Colors.black
+        : (isDark ? const Color(0xFF101012) : const Color(0xFFF7F7F7));
+    final surface = oled
+        ? const Color(0xFF0C0C0E)
+        : (isDark ? const Color(0xFF222224) : Colors.white);
+    final surfaceContainerLow = oled
+        ? const Color(0xFF121215)
+        : (isDark ? const Color(0xFF1A1A1C) : const Color(0xFFFAFAFA));
+    final surfaceContainer = oled
+        ? const Color(0xFF17171A)
+        : (isDark ? const Color(0xFF2C2C2E) : const Color(0xFFF0F0F0));
+    final surfaceContainerHigh = oled
+        ? const Color(0xFF1F1F23)
+        : (isDark ? const Color(0xFF333336) : const Color(0xFFE8E8E8));
+    final surfaceContainerHighest = oled
+        ? const Color(0xFF27272C)
+        : (isDark ? const Color(0xFF3A3A3D) : const Color(0xFFE0E0E0));
+    final ink = isDark ? const Color(0xFFF2F2F2) : const Color(0xFF000000);
+    final muted = isDark ? const Color(0xFF959595) : const Color(0xFF666666);
+    final line = oled
+        ? const Color(0xFF2E2E34)
+        : (isDark ? const Color(0xFF393939) : const Color(0xFFE5E5E5));
+
+    final scheme = ColorScheme(
+      brightness: brightness,
+      primary: primary,
+      onPrimary: onPrimary,
+      primaryContainer: isDark
+          ? const Color(0xFF1F3352)
+          : const Color(0xFFEAF2FF),
+      onPrimaryContainer: isDark
+          ? const Color(0xFF99C7F1)
+          : const Color(0xFF14489E),
+      secondary: isDark ? const Color(0xFF70A7FF) : const Color(0xFF277AF7),
+      onSecondary: isDark ? const Color(0xFF0A192F) : Colors.white,
+      secondaryContainer: isDark
+          ? const Color(0xFF2B3B54)
+          : const Color(0xFFEAF2FF),
+      onSecondaryContainer: isDark
+          ? const Color(0xFF99C7F1)
+          : const Color(0xFF1D6BE8),
+      tertiary: isDark ? const Color(0xFF6EB5FF) : const Color(0xFF3482FF),
+      onTertiary: isDark ? const Color(0xFF0A192F) : Colors.white,
+      tertiaryContainer: isDark
+          ? const Color(0xFF233247)
+          : const Color(0xFFEAF2FF),
+      onTertiaryContainer: isDark
+          ? const Color(0xFF8EC2FF)
+          : const Color(0xFF1D6BE8),
+      surface: surface,
+      onSurface: ink,
+      surfaceContainerLowest: oled
+          ? Colors.black
+          : (isDark ? const Color(0xFF0E0E10) : Colors.white),
+      surfaceContainerLow: surfaceContainerLow,
+      surfaceContainer: surfaceContainer,
+      surfaceContainerHigh: surfaceContainerHigh,
+      surfaceContainerHighest: surfaceContainerHighest,
+      onSurfaceVariant: muted,
+      outline: isDark ? const Color(0xFF4A4A4F) : const Color(0xFFD9D9D9),
+      outlineVariant: oled ? const Color(0xFF3F3F47) : line,
+      error: isDark ? const Color(0xFFF14B48) : const Color(0xFFE94634),
+      onError: Colors.white,
+      errorContainer: isDark
+          ? const Color(0xFF3D1210)
+          : const Color(0xFFFDF6F4),
+      onErrorContainer: isDark
+          ? const Color(0xFFFFDAD6)
+          : const Color(0xFF410002),
+    );
+
+    return ThemeData(
+      extensions: const [tokens],
+      colorScheme: scheme,
+      useMaterial3: true,
+      scaffoldBackgroundColor: canvas,
+      canvasColor: canvas,
+      appBarTheme: AppBarTheme(
+        backgroundColor: canvas,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        elevation: 0,
+        centerTitle: false,
+        titleTextStyle: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          color: ink,
+          letterSpacing: -0.2,
+        ),
+        iconTheme: IconThemeData(size: 22, color: ink),
+      ),
+      cardTheme: CardThemeData(
+        color: surface,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(tokens.panelRadius),
+          side: oled ? BorderSide(color: line, width: 0.6) : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: oled ? BorderSide(color: line, width: 0.6) : BorderSide.none,
+        ),
+        titleTextStyle: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          color: ink,
+        ),
+        contentTextStyle: TextStyle(fontSize: 14, color: muted, height: 1.45),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: surface,
+        modalBackgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        dragHandleColor: isDark
+            ? const Color(0xFF4F4F54)
+            : const Color(0xFFD0D0D0),
+        dragHandleSize: const Size(36, 4),
+      ),
+      dividerTheme: DividerThemeData(color: line, thickness: 0.5, space: 1),
+      popupMenuTheme: PopupMenuThemeData(
+        color: surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: isDark ? 0 : 4,
+        shadowColor: Colors.black.withValues(alpha: 0.08),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: oled || isDark
+              ? BorderSide(color: line, width: 0.6)
+              : BorderSide.none,
+        ),
+      ),
+      listTileTheme: ListTileThemeData(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        dense: false,
+        titleTextStyle: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+          color: ink,
+        ),
+        subtitleTextStyle: TextStyle(fontSize: 12.5, color: muted),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        backgroundColor: isDark
+            ? const Color(0xFF2C2C30)
+            : const Color(0xFF262629),
+        contentTextStyle: const TextStyle(fontSize: 13, color: Colors.white),
+        closeIconColor: Colors.white,
+      ),
+    );
+  }
+
   static ThemeData _createBaseTheme(
     Brightness brightness, {
     bool einkMode = false,
@@ -579,6 +751,7 @@ class AppTheme {
     // OLED 纯黑只在深色下成立；浅色模式忽略该开关。
     final oled = oledMode && isDark;
     if (tokens.isExpressive) return _expressiveTheme(brightness, oled);
+    if (tokens.isMiuix) return _miuixTheme(brightness, oled);
     final study = style == AppThemeStyle.study;
     // 书斋主色黛青；其余主题保持品牌橙。
     final primary = study

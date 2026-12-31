@@ -67,7 +67,7 @@ class TabletNavigation extends StatelessWidget {
     final eink = palette.eink;
     final navAccent =
         palette.custom?.accent ??
-        (palette.isStudy || palette.isExpressive
+        (palette.isStudy || palette.isExpressive || palette.isMiuix
             ? Theme.of(context).colorScheme.primary
             : HomePalette.accent);
     final bgColor = palette.isArchive ? palette.canvas : palette.surface;
@@ -75,6 +75,9 @@ class TabletNavigation extends StatelessWidget {
         ? Colors.black
         : switch (palette.style) {
             AppThemeStyle.expressive => Theme.of(
+              context,
+            ).colorScheme.secondaryContainer,
+            AppThemeStyle.miuix => Theme.of(
               context,
             ).colorScheme.secondaryContainer,
             AppThemeStyle.minimal => palette.accentText.withValues(
@@ -94,6 +97,9 @@ class TabletNavigation extends StatelessWidget {
     final ShapeBorder indicatorShape = switch (palette.style) {
       AppThemeStyle.minimal => RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
+      ),
+      AppThemeStyle.miuix => RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
       ),
       AppThemeStyle.classic ||
       AppThemeStyle.expressive => const StadiumBorder(),

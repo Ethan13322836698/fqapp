@@ -12,6 +12,7 @@ import '../expressive/expressive_feedback.dart';
 import '../home/home_back_button.dart';
 import '../home/home_design.dart';
 import '../home/home_shelf.dart';
+import '../miuix/miuix_switch.dart';
 import '../shelf/shelf_design.dart';
 import '../wenku/src/app_haptics.dart';
 import 'settings_presentation.dart';
@@ -283,6 +284,8 @@ class SurfacePanel extends StatelessWidget {
                   ? 4.0
                   : palette.isExpressive && !palette.eink
                   ? 24.0
+                  : palette.isMiuix && !palette.eink
+                  ? 16.0
                   : SettingsGroupCard.radius);
   }
 
@@ -291,6 +294,7 @@ class SurfacePanel extends StatelessWidget {
     final palette = HomePalette.of(context);
     final expressive = palette.isExpressive && !palette.eink;
     final minimal = palette.useMinimalLayout(context) && !palette.oled;
+    final miuix = palette.useMiuixLayout(context) && !palette.oled;
     final effectiveRadius = radiusOf(context, radius);
     final body = Padding(padding: padding, child: child);
     if (!ink) {
@@ -298,7 +302,7 @@ class SurfacePanel extends StatelessWidget {
         decoration: BoxDecoration(
           color: palette.surface,
           borderRadius: BorderRadius.circular(effectiveRadius),
-          border: expressive || minimal
+          border: expressive || minimal || miuix
               ? null
               : Border.all(color: palette.line, width: 0.6),
         ),
@@ -310,7 +314,7 @@ class SurfacePanel extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(effectiveRadius),
-        side: expressive || minimal
+        side: expressive || minimal || miuix
             ? BorderSide.none
             : BorderSide(color: palette.line, width: 0.6),
       ),
@@ -393,6 +397,7 @@ class SettingsGroupCard extends StatelessWidget {
     }
     final flatIcons =
         palette.isMinimal ||
+        palette.isMiuix ||
         (palette.isArchive && AppUiScope.isAvailable(context));
     final effectiveIndent = indent ?? (flatIcons ? 48.0 : dividerIndent);
     return SurfacePanel(
@@ -553,7 +558,8 @@ class SettingsRow extends StatelessWidget {
     final spliced = SettingsPresentation.splicedOf(context);
     final minimal = palette.isMinimal;
     final flatArchive = palette.isArchive && AppUiScope.isAvailable(context);
-    final flatStyle = spliced || minimal || flatArchive || palette.isExpressive;
+    final flatStyle =
+        spliced || minimal || flatArchive || palette.isExpressive || palette.isMiuix;
     final trailing = _buildTrailing(context, palette, polished);
     final content = ConstrainedBox(
       constraints: BoxConstraints(
@@ -850,6 +856,14 @@ class _SettingsSwitchState extends State<SettingsSwitch> {
               ? null
               : const Icon(Icons.close_rounded),
         ),
+      );
+    }
+    if (palette.useMiuixLayout(context)) {
+      return MiuixSwitch(
+        key: switchKey,
+        value: value,
+        onChanged: onChanged,
+        semanticLabel: semanticLabel,
       );
     }
     return Semantics(

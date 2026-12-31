@@ -13,6 +13,7 @@ import 'app_ui/app_ui_scope.dart';
 import 'expressive/expressive_navigation.dart';
 import 'home/home_design.dart';
 import 'minimal_shell_dock.dart';
+import 'miuix/miuix_shell_dock.dart';
 import 'theme_package_dock.dart';
 import 'wenku/src/easy_glass.dart';
 import 'wenku/wenku_ui.dart';
@@ -96,7 +97,7 @@ class ShellDock extends StatelessWidget {
     final tokens = AppStyleTokens.of(context);
     final configured = presentation?.dock;
     final expressive = AppUiScope.isExpressive(context);
-    final docked = expressive || tokens.isMinimal;
+    final docked = expressive || tokens.isMinimal || tokens.isMiuix;
     final floating = layout.floating ?? configured?.floating ?? !docked;
     final opaque =
         !PerformanceScope.of(context).blur ||
@@ -198,6 +199,17 @@ class ShellDock extends StatelessWidget {
             ),
           ),
         ),
+      );
+    }
+    if (tokens.isMiuix) {
+      return MiuixShellDock(
+        tabs: _tabs,
+        opacity: opaque ? 1 : layout.opacity,
+        bottomInset: layout.bottomInset ?? 0,
+        selectedIndex: _displayIndex,
+        onSelected: _selectDisplayIndex,
+        overVideo: overVideo,
+        showDrama: showDrama,
       );
     }
     if (tokens.isMinimal) {

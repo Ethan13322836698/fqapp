@@ -177,6 +177,7 @@ class _SettingsPageState extends State<SettingsPage> {
       AppThemeStyle.minimal => '极简',
       AppThemeStyle.study => '书斋',
       AppThemeStyle.expressive => '灵动',
+      AppThemeStyle.miuix => 'Miuix',
     };
   }
 

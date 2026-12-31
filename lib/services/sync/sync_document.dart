@@ -281,9 +281,9 @@ class SyncDocument {
         }
       }
     }
-    if (key == 'th|meta' && value?['appThemeStyle'] == 'expressive') {
+    if (key == 'th|meta' && ThemeBackup.isV2Style(value?['appThemeStyle'])) {
       raw['value'] = {...value!, 'appThemeStyle': 'classic'};
-      raw['appThemeStyleV2'] = 'expressive';
+      raw['appThemeStyleV2'] = value['appThemeStyle'];
     } else if (key.startsWith('thp|') && value != null) {
       raw['value'] = ThemeBackup.packageForV1(value);
     }
@@ -322,8 +322,8 @@ class SyncDocument {
       }
       if (key == 'th|meta' &&
           value['appThemeStyle'] == 'classic' &&
-          raw['appThemeStyleV2'] == 'expressive') {
-        value['appThemeStyle'] = 'expressive';
+          ThemeBackup.isV2Style(raw['appThemeStyleV2'])) {
+        value['appThemeStyle'] = raw['appThemeStyleV2'];
       } else if (key.startsWith('thp|')) {
         ThemeBackup.restorePackageStyle(value);
       }
@@ -352,7 +352,7 @@ class SyncDocument {
             final a = _encodeRecord(e.key, prior)..remove('appThemeStyleV2');
             final b = _encodeRecord(e.key, v)..remove('appThemeStyleV2');
             if (syncJson(a) == syncJson(b)) {
-              all[v.dot] = prior.value?['appThemeStyle'] == 'expressive'
+              all[v.dot] = ThemeBackup.isV2Style(prior.value?['appThemeStyle'])
                   ? prior
                   : v;
               continue;
