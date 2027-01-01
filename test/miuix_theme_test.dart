@@ -1,3 +1,5 @@
+import 'package:flutter_miuix/miuix.dart'
+    show MiuixNavigationBar, MiuixSwitch;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,7 +15,6 @@ import 'package:fqapp/widgets/app_ui/app_ui_scope.dart';
 import 'package:fqapp/widgets/home/classic_home_feed_states.dart';
 import 'package:fqapp/widgets/home/home_design.dart';
 import 'package:fqapp/widgets/miuix/miuix_shell_dock.dart';
-import 'package:fqapp/widgets/miuix/miuix_switch.dart';
 import 'package:fqapp/widgets/settings/settings_adaptive.dart';
 import 'package:fqapp/widgets/settings/settings_widgets.dart';
 import 'package:fqapp/widgets/shell_dock.dart';
@@ -76,7 +77,7 @@ void main() {
       style: AppThemeStyle.miuix,
     );
     expect(dark.scaffoldBackgroundColor, const Color(0xFF101012));
-    expect(dark.colorScheme.surface, const Color(0xFF222224));
+    expect(dark.colorScheme.surface, const Color(0xFF242424));
     expect(dark.colorScheme.primary, AppTheme.miuixAccentDark);
 
     final oled = WenkuTheme.create(
@@ -219,6 +220,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(MiuixShellDock), findsOneWidget);
+    expect(find.byType(MiuixNavigationBar), findsOneWidget);
 
     for (final label in ['首页', '短剧', '书架', '我的']) {
       await tester.tap(find.text(label));
@@ -254,7 +256,7 @@ void main() {
             'dark': {
               'accent': 0xFF5294FF,
               'background': 0xFF101012,
-              'card': 0xFF222224,
+              'card': 0xFF242424,
               'text': 0xFFF2F2F2,
               'muted': 0xFF959595,
             },
@@ -305,6 +307,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(store.value, AppThemeStyle.classic);
+    final sizes = [
+      for (final style in AppThemeStyle.values)
+        tester.getSize(find.byKey(ValueKey('theme-choice-${style.name}'))),
+    ];
+    for (final size in sizes.skip(1)) {
+      expect(size, sizes.first);
+    }
     final miuixCard = find.byKey(const ValueKey('theme-choice-miuix'));
     expect(miuixCard.hitTestable(), findsOneWidget);
     await tester.tap(miuixCard);

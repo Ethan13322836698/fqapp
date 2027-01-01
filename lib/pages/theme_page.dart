@@ -310,10 +310,10 @@ class _ThemeBody extends StatelessWidget {
         final width = constraints.maxWidth - 2 * gutter;
         final large = MediaQuery.textScalerOf(context).scale(14) > 19;
         final stackActions = large || width < 300;
-        final columns = width >= 850 && !large
-            ? 5
-            : width >= 680 && !large
-            ? 4
+        final columns = width >= 900 && !large
+            ? 6
+            : width >= 600 && !large
+            ? 3
             : width < 300 || large
             ? 1
             : 2;
@@ -375,30 +375,33 @@ class _ThemeBody extends StatelessWidget {
               start < AppThemeStyle.values.length;
               start += columns
             ) ...[
-              Row(
-                children: [
-                  for (
-                    var i = start;
-                    i < start + columns && i < AppThemeStyle.values.length;
-                    i++
-                  ) ...[
-                    if (i != start) const SizedBox(width: 12),
-                    Expanded(
-                      child: _ThemeChoice(
-                        horizontal:
-                            columns > 1 &&
-                            start == AppThemeStyle.values.length - 1,
-                        style: AppThemeStyle.values[i],
-                        selected:
-                            selectedPackage == null &&
-                            selected == AppThemeStyle.values[i],
-                        onTap: () => onSelect(AppThemeStyle.values[i]),
-                        brightness: brightness,
-                        expanded: showBuiltInPreviews,
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var slot = 0; slot < columns; slot++) ...[
+                      if (slot > 0) const SizedBox(width: 12),
+                      Expanded(
+                        child: start + slot < AppThemeStyle.values.length
+                            ? _ThemeChoice(
+                                horizontal: false,
+                                singleLine: columns > 1,
+                                style: AppThemeStyle.values[start + slot],
+                                selected:
+                                    selectedPackage == null &&
+                                    selected ==
+                                        AppThemeStyle.values[start + slot],
+                                onTap: () => onSelect(
+                                  AppThemeStyle.values[start + slot],
+                                ),
+                                brightness: brightness,
+                                expanded: showBuiltInPreviews,
+                              )
+                            : const SizedBox.shrink(),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
               const SizedBox(height: 12),
             ],
@@ -873,8 +876,10 @@ class _PackageChoice extends StatelessWidget {
 
 class _ThemeChoice extends StatelessWidget {
   final bool horizontal;
+  final bool singleLine;
   const _ThemeChoice({
     required this.horizontal,
+    this.singleLine = false,
     required this.brightness,
     required this.expanded,
     required this.style,
@@ -961,6 +966,8 @@ class _ThemeChoice extends StatelessWidget {
               Expanded(
                 child: Text(
                   style.label,
+                  maxLines: singleLine ? 1 : null,
+                  overflow: singleLine ? TextOverflow.ellipsis : null,
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 15,
@@ -979,6 +986,8 @@ class _ThemeChoice extends StatelessWidget {
           const SizedBox(height: 3),
           Text(
             style.tagline,
+            maxLines: singleLine ? 1 : null,
+            overflow: singleLine ? TextOverflow.ellipsis : null,
             style: TextStyle(
               fontSize: 11.5,
               height: 1.4,

@@ -2,6 +2,7 @@ import 'dart:ui' show PlatformDispatcher;
 
 import 'package:animations/animations.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter_miuix/miuix.dart' as miuix;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -572,78 +573,61 @@ class AppTheme {
   static ThemeData _miuixTheme(Brightness brightness, bool oled) {
     const tokens = AppStyleTokens.miuix();
     final isDark = brightness == Brightness.dark;
+    final mc = isDark ? miuix.darkColorScheme() : miuix.lightColorScheme();
     final primary = isDark ? miuixAccentDark : miuixAccent;
-    final onPrimary = isDark ? const Color(0xFF0A192F) : Colors.white;
+    final onPrimary = isDark ? const Color(0xFF0A192F) : mc.onPrimary;
     final canvas = oled
         ? Colors.black
-        : (isDark ? const Color(0xFF101012) : const Color(0xFFF7F7F7));
+        : (isDark ? const Color(0xFF101012) : mc.surface);
     final surface = oled
         ? const Color(0xFF0C0C0E)
-        : (isDark ? const Color(0xFF222224) : Colors.white);
+        : (isDark ? mc.surfaceContainer : mc.surfaceContainer);
     final surfaceContainerLow = oled
         ? const Color(0xFF121215)
         : (isDark ? const Color(0xFF1A1A1C) : const Color(0xFFFAFAFA));
     final surfaceContainer = oled
         ? const Color(0xFF17171A)
-        : (isDark ? const Color(0xFF2C2C2E) : const Color(0xFFF0F0F0));
+        : (isDark ? mc.surfaceContainerHigh : mc.surfaceContainerHigh);
     final surfaceContainerHigh = oled
         ? const Color(0xFF1F1F23)
-        : (isDark ? const Color(0xFF333336) : const Color(0xFFE8E8E8));
+        : (isDark ? mc.surfaceContainerHighest : mc.surfaceContainerHighest);
     final surfaceContainerHighest = oled
         ? const Color(0xFF27272C)
-        : (isDark ? const Color(0xFF3A3A3D) : const Color(0xFFE0E0E0));
-    final ink = isDark ? const Color(0xFFF2F2F2) : const Color(0xFF000000);
+        : (isDark ? const Color(0xFF3A3A3D) : mc.dividerLine);
+    final ink = mc.onSurface;
     final muted = isDark ? const Color(0xFF959595) : const Color(0xFF666666);
-    final line = oled
-        ? const Color(0xFF2E2E34)
-        : (isDark ? const Color(0xFF393939) : const Color(0xFFE5E5E5));
+    final line = oled ? const Color(0xFF2E2E34) : mc.dividerLine;
 
     final scheme = ColorScheme(
       brightness: brightness,
       primary: primary,
       onPrimary: onPrimary,
-      primaryContainer: isDark
-          ? const Color(0xFF1F3352)
-          : const Color(0xFFEAF2FF),
-      onPrimaryContainer: isDark
-          ? const Color(0xFF99C7F1)
-          : const Color(0xFF14489E),
-      secondary: isDark ? const Color(0xFF70A7FF) : const Color(0xFF277AF7),
-      onSecondary: isDark ? const Color(0xFF0A192F) : Colors.white,
-      secondaryContainer: isDark
-          ? const Color(0xFF2B3B54)
-          : const Color(0xFFEAF2FF),
-      onSecondaryContainer: isDark
-          ? const Color(0xFF99C7F1)
-          : const Color(0xFF1D6BE8),
-      tertiary: isDark ? const Color(0xFF6EB5FF) : const Color(0xFF3482FF),
-      onTertiary: isDark ? const Color(0xFF0A192F) : Colors.white,
-      tertiaryContainer: isDark
-          ? const Color(0xFF233247)
-          : const Color(0xFFEAF2FF),
-      onTertiaryContainer: isDark
-          ? const Color(0xFF8EC2FF)
-          : const Color(0xFF1D6BE8),
+      primaryContainer: mc.tertiaryContainer,
+      onPrimaryContainer: isDark ? mc.onPrimaryVariant : const Color(0xFF14489E),
+      secondary: isDark ? const Color(0xFF70A7FF) : mc.primary,
+      onSecondary: isDark ? const Color(0xFF0A192F) : mc.onPrimary,
+      secondaryContainer: mc.tertiaryContainer,
+      onSecondaryContainer: isDark ? mc.onPrimaryVariant : primary,
+      tertiary: isDark ? mc.sliderKeyPointForeground : mc.primary,
+      onTertiary: isDark ? const Color(0xFF0A192F) : mc.onPrimary,
+      tertiaryContainer: mc.tertiaryContainer,
+      onTertiaryContainer: mc.onTertiaryContainer,
       surface: surface,
       onSurface: ink,
       surfaceContainerLowest: oled
           ? Colors.black
-          : (isDark ? const Color(0xFF0E0E10) : Colors.white),
+          : (isDark ? mc.surface : mc.background),
       surfaceContainerLow: surfaceContainerLow,
       surfaceContainer: surfaceContainer,
       surfaceContainerHigh: surfaceContainerHigh,
       surfaceContainerHighest: surfaceContainerHighest,
       onSurfaceVariant: muted,
-      outline: isDark ? const Color(0xFF4A4A4F) : const Color(0xFFD9D9D9),
+      outline: mc.outline,
       outlineVariant: oled ? const Color(0xFF3F3F47) : line,
-      error: isDark ? const Color(0xFFF14B48) : const Color(0xFFE94634),
-      onError: Colors.white,
-      errorContainer: isDark
-          ? const Color(0xFF3D1210)
-          : const Color(0xFFFDF6F4),
-      onErrorContainer: isDark
-          ? const Color(0xFFFFDAD6)
-          : const Color(0xFF410002),
+      error: mc.error,
+      onError: mc.onError,
+      errorContainer: mc.errorContainer,
+      onErrorContainer: mc.onErrorContainer,
     );
 
     return ThemeData(
@@ -670,8 +654,8 @@ class AppTheme {
         color: surface,
         elevation: 0,
         margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(tokens.panelRadius),
+        shape: miuix.MiuixSquircleBorder(
+          cornerRadius: tokens.panelRadius,
           side: oled ? BorderSide(color: line, width: 0.6) : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
@@ -679,8 +663,8 @@ class AppTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+        shape: miuix.MiuixSquircleBorder(
+          cornerRadius: 24,
           side: oled ? BorderSide(color: line, width: 0.6) : BorderSide.none,
         ),
         titleTextStyle: TextStyle(
@@ -708,8 +692,8 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: isDark ? 0 : 4,
         shadowColor: Colors.black.withValues(alpha: 0.08),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+        shape: miuix.MiuixSquircleBorder(
+          cornerRadius: 16,
           side: oled || isDark
               ? BorderSide(color: line, width: 0.6)
               : BorderSide.none,
@@ -727,7 +711,7 @@ class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: const miuix.MiuixSquircleBorder(cornerRadius: 14),
         backgroundColor: isDark
             ? const Color(0xFF2C2C30)
             : const Color(0xFF262629),

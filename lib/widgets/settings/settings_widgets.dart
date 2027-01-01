@@ -1,6 +1,8 @@
 import '../tablet_layout.dart';
 import '../theme_backdrop.dart';
 import '../../services/app_style_tokens.dart';
+import 'package:flutter_miuix/miuix.dart'
+    show MiuixSquircleBorder, MiuixSwitch, MiuixTheme, MiuixThemeData;
 import 'package:material_3_expressive/material_3_expressive.dart'
     show M3ESwitch;
 import 'package:material_ui/material_ui.dart';
@@ -12,7 +14,6 @@ import '../expressive/expressive_feedback.dart';
 import '../home/home_back_button.dart';
 import '../home/home_design.dart';
 import '../home/home_shelf.dart';
-import '../miuix/miuix_switch.dart';
 import '../shelf/shelf_design.dart';
 import '../wenku/src/app_haptics.dart';
 import 'settings_presentation.dart';
@@ -299,25 +300,32 @@ class SurfacePanel extends StatelessWidget {
     final body = Padding(padding: padding, child: child);
     if (!ink) {
       return DecoratedBox(
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(effectiveRadius),
-          border: expressive || minimal || miuix
-              ? null
-              : Border.all(color: palette.line, width: 0.6),
-        ),
+        decoration: miuix
+            ? ShapeDecoration(
+                color: palette.surface,
+                shape: MiuixSquircleBorder(cornerRadius: effectiveRadius),
+              )
+            : BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(effectiveRadius),
+                border: expressive || minimal
+                    ? null
+                    : Border.all(color: palette.line, width: 0.6),
+              ),
         child: body,
       );
     }
     return Material(
       color: palette.surface,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(effectiveRadius),
-        side: expressive || minimal || miuix
-            ? BorderSide.none
-            : BorderSide(color: palette.line, width: 0.6),
-      ),
+      shape: miuix
+          ? MiuixSquircleBorder(cornerRadius: effectiveRadius)
+          : RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(effectiveRadius),
+              side: expressive || minimal
+                  ? BorderSide.none
+                  : BorderSide(color: palette.line, width: 0.6),
+            ),
       child: body,
     );
   }
@@ -859,11 +867,17 @@ class _SettingsSwitchState extends State<SettingsSwitch> {
       );
     }
     if (palette.useMiuixLayout(context)) {
-      return MiuixSwitch(
-        key: switchKey,
-        value: value,
-        onChanged: onChanged,
-        semanticLabel: semanticLabel,
+      return Semantics(
+        label: semanticLabel,
+        child: MiuixTheme(
+          data: MiuixThemeData.of(Theme.of(context).brightness),
+          child: MiuixSwitch(
+            key: switchKey,
+            value: value,
+            enabled: onChanged != null,
+            onChanged: onChanged,
+          ),
+        ),
       );
     }
     return Semantics(
