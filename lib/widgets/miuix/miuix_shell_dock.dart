@@ -84,23 +84,27 @@ class MiuixShellDock extends StatelessWidget {
         color: bg,
         child: Padding(
           padding: EdgeInsets.only(bottom: bottomInset),
-          child: MiuixNavigationBar(
-            color: Colors.transparent,
-            colors: MiuixNavigationBarColors(
-              background: Colors.transparent,
-              floatingBackground: bg,
-              content: content,
-              divider: divider,
+          child: MediaQuery.withClampedTextScaling(
+            // shortcut: flutter_miuix MiuixNavigationBarItem fixes itemHeight=64dp; remove if upstream allows taller items
+            maxScaleFactor: 1.25,
+            child: MiuixNavigationBar(
+              color: Colors.transparent,
+              colors: MiuixNavigationBarColors(
+                background: Colors.transparent,
+                floatingBackground: bg,
+                content: content,
+                divider: divider,
+              ),
+              children: [
+                for (final (index, item) in items.indexed)
+                  MiuixNavigationBarItem(
+                    selected: index == selectedIndex,
+                    onPressed: () => onSelected(index),
+                    icon: Icon(index == selectedIndex ? item.$2 : item.$1),
+                    label: item.$3,
+                  ),
+              ],
             ),
-            children: [
-              for (final (index, item) in items.indexed)
-                MiuixNavigationBarItem(
-                  selected: index == selectedIndex,
-                  onPressed: () => onSelected(index),
-                  icon: Icon(index == selectedIndex ? item.$2 : item.$1),
-                  label: item.$3,
-                ),
-            ],
           ),
         ),
       ),
