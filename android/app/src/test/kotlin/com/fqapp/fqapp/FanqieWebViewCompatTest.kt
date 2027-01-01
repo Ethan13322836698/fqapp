@@ -173,4 +173,64 @@ class FanqieWebViewCompatTest {
             ),
         )
     }
+
+    @Test
+    fun selectsBestSideloadedWebViewCandidateWhenSystemWebViewIsOutdated() {
+        assertEquals(83, FanqieWebViewCompat.parseChromiumMajor("83"))
+
+        // Modern system WebView needs no swap.
+        assertNull(
+            WebViewUpgradePolicy.selectCandidate(
+                systemPackage = "com.google.android.webview",
+                systemMajor = 126,
+                installedCandidates = listOf(
+                    WebViewCandidate("com.android.chrome", "130.0.0.0", 130),
+                ),
+            ),
+        )
+
+        // System WebView 83 with sideloaded Google WebView + Chrome prefers channel priority >= 100.
+        val chosen = WebViewUpgradePolicy.selectCandidate(
+            systemPackage = "com.android.webview",
+            systemMajor = 83,
+            installedCandidates = listOf(
+                WebViewCandidate("com.google.android.webview", "131.0.6778.135", 131),
+                WebViewCandidate("com.android.chrome", "132.0.0.0", 132),
+            ),
+        )
+        assertEquals("com.google.android.webview", chosen?.packageName)
+
+        // Falls back to beta/dev/chrome when stable com.google.android.webview is also old.
+        val fallback = WebViewUpgradePolicy.selectCandidate(
+            systemPackage = "com.android.webview",
+            systemMajor = 83,
+            installedCandidates = listOf(
+                WebViewCandidate("com.google.android.webview", "83.0.4103.106", 83),
+                WebViewCandidate("com.google.android.webview.beta", "128.0.0.0", 128),
+            ),
+        )
+        assertEquals("com.google.android.webview.beta", fallback?.packageName)
+
+        // Falls back to any strictly newer >= 85 candidate if none reaches 100.
+        val intermediate = WebViewUpgradePolicy.selectCandidate(
+            systemPackage = "com.android.webview",
+            systemMajor = 83,
+            installedCandidates = listOf(
+                WebViewCandidate("com.android.chrome", "92.0.4515.131", 92),
+            ),
+        )
+        assertEquals("com.android.chrome", intermediate?.packageName)
+
+        // Never swaps to same package or an older/too-old package.
+        assertNull(
+            WebViewUpgradePolicy.selectCandidate(
+                systemPackage = "com.android.webview",
+                systemMajor = 83,
+                installedCandidates = listOf(
+                    WebViewCandidate("com.android.webview", "83.0.4103.106", 83),
+                    WebViewCandidate("com.google.android.webview", "81.0.4044.138", 81),
+                ),
+            ),
+        )
+    }
 }

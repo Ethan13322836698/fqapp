@@ -267,11 +267,18 @@ class FanqieAccountPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCa
                 }
             }
         }
-        if (FanqieWebViewCompat.needsSyntaxLowering(chromiumMajor)) {
+        if (WebViewUpgradeState.upgraded) {
+            val ver = WebViewUpgradeState.activeMajor?.let { "Chrome $it" } ?: WebViewUpgradeState.activePackage.orEmpty()
             hint.text = if (sessionCookie() != null) {
-                "已启用旧版 WebView 兼容模式，且已保留上次登录，可直接读取书架。"
+                "已应用内切换至新版 WebView（$ver），且已保留上次登录，可直接读取书架。"
             } else {
-                "已启用旧版 WebView 兼容模式（Chrome $chromiumMajor），请按页面提示登录。"
+                "已应用内切换至新版 WebView（$ver），请按页面提示登录。"
+            }
+        } else if (FanqieWebViewCompat.needsSyntaxLowering(chromiumMajor)) {
+            hint.text = if (sessionCookie() != null) {
+                "当前系统 WebView 较旧（Chrome $chromiumMajor），已保留上次登录，可直接读取书架。"
+            } else {
+                "当前系统 WebView 较旧（Chrome $chromiumMajor），已启用兼容模式；如仍白屏可侧载新版 Android System WebView APK 后重启应用。"
             }
         }
 
@@ -321,7 +328,9 @@ class FanqieAccountPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCa
             })
             addView(fallbackSummary)
             addView(TextView(activity).apply {
-                text = "也可在其他浏览器登录 fanqienovel.com 后，复制 Cookie 粘贴到下方直接读取书架（仅本次内存使用，不写入备份）。"
+                text = "解决方法：\n" +
+                    "1. 若设备无法更新系统 WebView，可单独安装新版 Android System WebView（或 Beta/Dev/Chrome）APK，重启本应用后将自动在应用内切换使用。\n" +
+                    "2. 也可在其他浏览器登录 fanqienovel.com 后，复制 Cookie 粘贴到下方直接读取书架（仅本次内存使用，不写入备份）。"
                 setTextColor(muted)
                 textSize = 13f
                 setLineSpacing(dp(4).toFloat(), 1f)
@@ -406,13 +415,16 @@ class FanqieAccountPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCa
     }
 
     private fun detectChromiumMajor(browser: WebView): Int? {
+        if (WebViewUpgradeState.upgraded && WebViewUpgradeState.activeMajor != null) {
+            return WebViewUpgradeState.activeMajor
+        }
         val pkgVersion = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             runCatching { WebView.getCurrentWebViewPackage()?.versionName }.getOrNull()
         } else {
             null
         }
         val ua = runCatching { browser.settings.userAgentString }.getOrNull()
-        return FanqieWebViewCompat.parseChromiumMajor(pkgVersion, ua)
+        return FanqieWebViewCompat.parseChromiumMajor(pkgVersion, ua) ?: WebViewUpgradeState.activeMajor
     }
 
     private fun interceptHtmlForCompat(

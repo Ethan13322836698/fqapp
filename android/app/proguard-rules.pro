@@ -90,3 +90,8 @@
 -dontwarn java.awt.GraphicsEnvironment
 -dontwarn java.awt.HeadlessException
 -dontwarn java.awt.Window
+
+# WebViewUpgrade reflectively binds to hidden AOSP WebView classes via runtime
+# annotations (@ClassName / @Field / @Method / @ClassType / @ParameterType).
+-keep class com.norman.webviewup.lib.** { *; }
+-keep class com.fqapp.fqapp.WebViewUpgradeInitializer { *; }

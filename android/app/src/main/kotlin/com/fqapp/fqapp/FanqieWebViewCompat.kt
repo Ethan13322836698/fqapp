@@ -12,8 +12,8 @@ internal object FanqieWebViewCompat {
     const val MAX_COOKIE_LENGTH = 12 * 1024
 
     private val SESSION_COOKIE_KEYS = setOf("sessionid", "sessionid_ss", "sid_tt")
-    private val VERSION_MAJOR_REGEX = Regex("""^\s*(\d{1,4})\.""")
-    private val UA_CHROME_MAJOR_REGEX = Regex("""Chrome/(\d{1,4})\.""")
+    private val VERSION_MAJOR_REGEX = Regex("""^\s*(\d{1,4})(?:\.|\s|$)""")
+    private val UA_CHROME_MAJOR_REGEX = Regex("""Chrome/(\d{1,4})(?:\.|\s|$)""")
     private val SCRIPT_NONCE_REGEX = Regex("""<script\b[^>]*\bnonce=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
     private val HEAD_OPEN_REGEX = Regex("""<head\b[^>]*>""", RegexOption.IGNORE_CASE)
 
