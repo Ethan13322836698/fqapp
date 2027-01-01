@@ -7,23 +7,33 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -31,12 +41,24 @@ import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.ConcurrentHashMap
 
 /** Official login owns credentials and verification. Cookies stay in Android's
  * private WebView store until explicit logout; requests receive an in-memory copy.
  * Presentation-only JavaScript never reads inputs, cookies or captcha answers.
  */
 class FanqieAccountPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler {
+    private data class CachedCompatScript(
+        val statusCode: Int,
+        val reasonPhrase: String,
+        val headers: Map<String, String>,
+        val bytes: ByteArray,
+    )
+
     private lateinit var channel: MethodChannel
     private var binding: ActivityPluginBinding? = null
     private var dialog: Dialog? = null
@@ -45,6 +67,8 @@ class FanqieAccountPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCa
     private var clearing = false
     private val handler = Handler(Looper.getMainLooper())
     private var viewportPoll: Runnable? = null
+    private var blankCheck: Runnable? = null
+    private val compatScriptCache = ConcurrentHashMap<String, CachedCompatScript>()
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel = MethodChannel(binding.binaryMessenger, "fqapp/fanqie_account")
@@ -91,6 +115,8 @@ class FanqieAccountPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCa
             android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
         val dark = !eink && (preferredDark ?: systemDark)
         val canvas = Color.parseColor(if (eink) "#FFFFFF" else if (dark) "#151517" else "#F6F6F6")
+        val surface = Color.parseColor(if (eink) "#FFFFFF" else if (dark) "#1F1F23" else "#FFFFFF")
+        val border = Color.parseColor(if (eink) "#000000" else if (dark) "#34343B" else "#DCDAD4")
         val ink = Color.parseColor(if (eink) "#000000" else if (dark) "#F5F1EB" else "#262522")
         val muted = Color.parseColor(if (eink) "#000000" else if (dark) "#A7A39E" else "#706C66")
         val accent = Color.parseColor(if (eink) "#000000" else "#C73D29")
@@ -127,7 +153,31 @@ class FanqieAccountPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCa
             isIndeterminate = true
         }
         layout.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2)))
-        val browser = WebView(activity).apply {
+
+        var jsCompatError = false
+        var mainFrameFailed = false
+        var loadGeneration = 0
+        var chromiumMajor: Int? = null
+
+        lateinit var fallbackPanel: ScrollView
+        lateinit var fallbackSummary: TextView
+        lateinit var fallbackError: TextView
+        lateinit var browser: WebView
+
+        fun showFallback(summaryText: String) {
+            progress.visibility = View.GONE
+            fallbackSummary.text = summaryText
+            fallbackPanel.visibility = View.VISIBLE
+        }
+
+        fun reloadLoginPage() {
+            fallbackPanel.visibility = View.GONE
+            fallbackError.visibility = View.GONE
+            progress.visibility = View.VISIBLE
+            browser.loadUrl(LOGIN_URL)
+        }
+
+        browser = WebView(activity).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.useWideViewPort = true
@@ -140,18 +190,76 @@ class FanqieAccountPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCa
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             settings.setSupportMultipleWindows(false)
+            chromiumMajor = detectChromiumMajor(this)
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                    if (consoleMessage.messageLevel() == ConsoleMessage.MessageLevel.ERROR &&
+                        FanqieWebViewCompat.isLikelySyntaxOrCompatError(consoleMessage.message())
+                    ) {
+                        jsCompatError = true
+                    }
+                    return false
+                }
+            }
             webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): WebResourceResponse? {
+                    if (!request.method.equals("GET", ignoreCase = true)) return null
+                    val uri = request.url ?: return null
+                    if (uri.scheme != "https") return null
+                    val major = chromiumMajor
+                    return when {
+                        request.isForMainFrame &&
+                            FanqieWebViewCompat.shouldInterceptHtml(uri.host, uri.path, major) ->
+                            interceptHtmlForCompat(uri.toString(), request.requestHeaders)
+                        FanqieWebViewCompat.shouldInterceptScript(uri.host, uri.path, major) ->
+                            interceptScriptForCompat(uri.toString(), request.requestHeaders)
+                        else -> null
+                    }
+                }
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     !allowed(request.url)
                 @Deprecated("Used by Android 7 WebView implementations")
                 override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean = !allowed(Uri.parse(url))
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                    loadGeneration++
+                    jsCompatError = false
+                    mainFrameFailed = false
+                    blankCheck?.let(handler::removeCallbacks)
+                    blankCheck = null
                     progress.visibility = View.VISIBLE
                 }
                 override fun onPageFinished(view: WebView, url: String?) {
                     progress.visibility = View.GONE
                     CookieManager.getInstance().flush()
                     startViewportPolling()
+                    if (!mainFrameFailed) {
+                        val generation = loadGeneration
+                        val check = Runnable {
+                            if (webView !== view || pending == null || generation != loadGeneration) return@Runnable
+                            view.evaluateJavascript(BLANK_CHECK_SCRIPT) { raw ->
+                                if (webView !== view || pending == null || generation != loadGeneration) return@evaluateJavascript
+                                if (raw?.trim() == "true" && jsCompatError) {
+                                    showFallback("官方登录页未能完成渲染（当前 WebView 内核较旧），可点击重新加载或改用下方手动粘贴 Cookie 导入。")
+                                }
+                            }
+                        }
+                        blankCheck?.let(handler::removeCallbacks)
+                        blankCheck = check
+                        handler.postDelayed(check, 3500)
+                    }
+                }
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                    if (!request.isForMainFrame) return
+                    mainFrameFailed = true
+                    showFallback("官方登录页加载失败，请检查网络连接后重试，或改用下方手动粘贴 Cookie 导入。")
+                }
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    mainFrameFailed = true
+                    showFallback("系统 WebView 渲染异常退出，可点击重新加载或改用下方手动粘贴 Cookie 导入。")
+                    return true
                 }
                 override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                     handler.cancel(); progress.visibility = View.GONE
@@ -159,12 +267,114 @@ class FanqieAccountPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCa
                 }
             }
         }
+        if (FanqieWebViewCompat.needsSyntaxLowering(chromiumMajor)) {
+            hint.text = if (sessionCookie() != null) {
+                "已启用旧版 WebView 兼容模式，且已保留上次登录，可直接读取书架。"
+            } else {
+                "已启用旧版 WebView 兼容模式（Chrome $chromiumMajor），请按页面提示登录。"
+            }
+        }
+
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(browser, false)
         }
         webView = browser
-        layout.addView(browser, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        fallbackSummary = TextView(activity).apply {
+            setTextColor(ink)
+            textSize = 14f
+            setLineSpacing(dp(4).toFloat(), 1f)
+        }
+        fallbackError = TextView(activity).apply {
+            setTextColor(accent)
+            textSize = 12f
+            visibility = View.GONE
+            setPadding(0, dp(8), 0, 0)
+        }
+        val cookieInput = EditText(activity).apply {
+            setHint("粘贴包含 sessionid=... 的番茄网页 Cookie")
+            setHintTextColor(muted)
+            setTextColor(ink)
+            textSize = 13f
+            minLines = 2
+            maxLines = 4
+            gravity = Gravity.TOP or Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(surface)
+                setStroke(dp(1).coerceAtLeast(1), border)
+                cornerRadius = dp(10).toFloat()
+            }
+        }
+        val fallbackContent = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+            addView(TextView(activity).apply {
+                text = "登录页加载异常"
+                setTextColor(ink)
+                textSize = 16f
+                setTypeface(typeface, Typeface.BOLD)
+                setPadding(0, 0, 0, dp(10))
+            })
+            addView(fallbackSummary)
+            addView(TextView(activity).apply {
+                text = "也可在其他浏览器登录 fanqienovel.com 后，复制 Cookie 粘贴到下方直接读取书架（仅本次内存使用，不写入备份）。"
+                setTextColor(muted)
+                textSize = 13f
+                setLineSpacing(dp(4).toFloat(), 1f)
+                setPadding(0, dp(12), 0, dp(16))
+            })
+            addView(cookieInput, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(fallbackError)
+            addView(Button(activity).apply {
+                text = "使用此 Cookie 读取书架"
+                isAllCaps = false
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                minimumHeight = dp(46)
+                background = GradientDrawable().apply { setColor(accent); cornerRadius = dp(12).toFloat() }
+                setOnClickListener {
+                    val normalized = FanqieWebViewCompat.normalizeSessionCookie(cookieInput.text?.toString())
+                    if (normalized != null) {
+                        finish(normalized)
+                    } else {
+                        fallbackError.text = "未检测到有效登录态（需包含 sessionid、sessionid_ss 或 sid_tt），请检查后重试。"
+                        fallbackError.visibility = View.VISIBLE
+                    }
+                }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(12)
+            })
+            addView(Button(activity).apply {
+                text = "重新加载登录页"
+                isAllCaps = false
+                textSize = 13f
+                setTextColor(ink)
+                minimumHeight = dp(44)
+                background = GradientDrawable().apply {
+                    setColor(surface)
+                    setStroke(dp(1).coerceAtLeast(1), border)
+                    cornerRadius = dp(10).toFloat()
+                }
+                setOnClickListener { reloadLoginPage() }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(12)
+            })
+        }
+        fallbackPanel = ScrollView(activity).apply {
+            setBackgroundColor(canvas)
+            visibility = View.GONE
+            addView(fallbackContent, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+
+        val contentFrame = FrameLayout(activity).apply {
+            addView(browser, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(fallbackPanel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        layout.addView(contentFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val footer = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(12))
@@ -192,7 +402,149 @@ class FanqieAccountPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCa
             window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
-        browser.loadUrl("https://fanqienovel.com/main/writer/login")
+        browser.loadUrl(LOGIN_URL)
+    }
+
+    private fun detectChromiumMajor(browser: WebView): Int? {
+        val pkgVersion = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching { WebView.getCurrentWebViewPackage()?.versionName }.getOrNull()
+        } else {
+            null
+        }
+        val ua = runCatching { browser.settings.userAgentString }.getOrNull()
+        return FanqieWebViewCompat.parseChromiumMajor(pkgVersion, ua)
+    }
+
+    private fun interceptHtmlForCompat(
+        url: String,
+        requestHeaders: Map<String, String>?,
+    ): WebResourceResponse? = runCatching {
+        val conn = openCompatConnection(url, requestHeaders, includeCookies = true)
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) return null
+            val contentType = conn.contentType.orEmpty().lowercase()
+            if (!contentType.contains("text/html")) return null
+            syncResponseCookies(url, conn)
+            val html = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+            val patched = FanqieWebViewCompat.injectCompatPolyfill(html)
+            val bytes = patched.toByteArray(StandardCharsets.UTF_8)
+            WebResourceResponse(
+                "text/html",
+                "utf-8",
+                code,
+                conn.responseMessage?.takeIf { it.isNotBlank() } ?: "OK",
+                extractSafeResponseHeaders(conn, forScript = false),
+                ByteArrayInputStream(bytes),
+            )
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrNull()
+
+    private fun interceptScriptForCompat(
+        url: String,
+        requestHeaders: Map<String, String>?,
+    ): WebResourceResponse? {
+        compatScriptCache[url]?.let { cached ->
+            return WebResourceResponse(
+                "application/javascript",
+                "utf-8",
+                cached.statusCode,
+                cached.reasonPhrase,
+                cached.headers,
+                ByteArrayInputStream(cached.bytes),
+            )
+        }
+        return runCatching {
+            val conn = openCompatConnection(url, requestHeaders, includeCookies = false)
+            try {
+                val code = conn.responseCode
+                if (code !in 200..299) return null
+                val contentType = conn.contentType.orEmpty().lowercase()
+                if (contentType.isNotEmpty() &&
+                    !contentType.contains("javascript") &&
+                    !contentType.contains("ecmascript") &&
+                    !contentType.contains("octet-stream") &&
+                    !contentType.contains("text/plain")
+                ) {
+                    return null
+                }
+                val raw = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+                val lowered = FanqieWebViewCompat.lowerLogicalAssignments(raw)
+                val bytes = lowered.toByteArray(StandardCharsets.UTF_8)
+                val headers = extractSafeResponseHeaders(conn, forScript = true)
+                val reason = conn.responseMessage?.takeIf { it.isNotBlank() } ?: "OK"
+                if (compatScriptCache.size < 24 && bytes.size <= 3 * 1024 * 1024) {
+                    compatScriptCache[url] = CachedCompatScript(code, reason, headers, bytes)
+                }
+                WebResourceResponse(
+                    "application/javascript",
+                    "utf-8",
+                    code,
+                    reason,
+                    headers,
+                    ByteArrayInputStream(bytes),
+                )
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    private fun openCompatConnection(
+        url: String,
+        requestHeaders: Map<String, String>?,
+        includeCookies: Boolean,
+    ): HttpURLConnection {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            instanceFollowRedirects = true
+        }
+        requestHeaders?.forEach { (k, v) ->
+            // Omit Accept-Encoding so HttpURLConnection handles gzip transparently.
+            if (!k.equals("Accept-Encoding", ignoreCase = true) &&
+                !k.equals("Host", ignoreCase = true) &&
+                !k.equals("Cookie", ignoreCase = true)
+            ) {
+                conn.setRequestProperty(k, v)
+            }
+        }
+        if (includeCookies) {
+            val cookie = CookieManager.getInstance().getCookie(url)
+            if (!cookie.isNullOrEmpty()) conn.setRequestProperty("Cookie", cookie)
+        }
+        return conn
+    }
+
+    private fun syncResponseCookies(url: String, conn: HttpURLConnection) {
+        val cm = CookieManager.getInstance()
+        conn.headerFields?.forEach { (name, values) ->
+            if (name != null && name.equals("Set-Cookie", ignoreCase = true)) {
+                values.forEach { cookie -> cm.setCookie(url, cookie) }
+            }
+        }
+    }
+
+    private fun extractSafeResponseHeaders(conn: HttpURLConnection, forScript: Boolean): Map<String, String> {
+        val headers = LinkedHashMap<String, String>()
+        conn.headerFields?.forEach { (name, values) ->
+            if (name == null || values.isNullOrEmpty()) return@forEach
+            val lower = name.lowercase()
+            if (lower == "content-encoding" || lower == "content-length" ||
+                lower == "transfer-encoding" || lower == "set-cookie"
+            ) {
+                return@forEach
+            }
+            if (forScript && lower == "content-type") return@forEach
+            headers[name] = values.joinToString(", ")
+        }
+        if (forScript && headers.keys.none { it.equals("Access-Control-Allow-Origin", ignoreCase = true) }) {
+            headers["Access-Control-Allow-Origin"] = "*"
+        }
+        return headers
     }
 
     private fun startViewportPolling() {
@@ -232,6 +584,9 @@ class FanqieAccountPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCa
         pending = null
         viewportPoll?.let(handler::removeCallbacks)
         viewportPoll = null
+        blankCheck?.let(handler::removeCallbacks)
+        blankCheck = null
+        compatScriptCache.clear()
         dialog?.setOnCancelListener(null)
         dialog?.dismiss(); dialog = null
         webView?.apply {
@@ -245,16 +600,8 @@ class FanqieAccountPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCa
         result?.success(cookie)
     }
 
-    private fun sessionCookie(): String? {
-        val cookie = CookieManager.getInstance().getCookie(OFFICIAL_HOME).orEmpty()
-        if (cookie.length > 12 * 1024) return null
-        return cookie.takeIf {
-            cookie.split(';').any { part ->
-                val pair = part.trim().split('=', limit = 2)
-                pair.size == 2 && pair[0] in setOf("sessionid", "sessionid_ss", "sid_tt") && pair[1].isNotEmpty()
-            }
-        }
-    }
+    private fun sessionCookie(): String? =
+        FanqieWebViewCompat.normalizeSessionCookie(CookieManager.getInstance().getCookie(OFFICIAL_HOME))
 
     private fun allowed(uri: Uri): Boolean {
         val host = uri.host.orEmpty().lowercase()
@@ -266,6 +613,23 @@ class FanqieAccountPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCa
 
     companion object {
         private const val OFFICIAL_HOME = "https://fanqienovel.com/"
+        private const val LOGIN_URL = "https://fanqienovel.com/main/writer/login"
+        // Presentation-only check: reports only whether the body has rendered text
+        // or visible interactive/media elements. Never reads input values or cookies.
+        private val BLANK_CHECK_SCRIPT = """
+            (function() {
+              var body = document.body;
+              if (!body) return true;
+              var text = (body.innerText || '').replace(/\s+/g, '');
+              if (text.length > 0) return false;
+              var nodes = body.querySelectorAll('input,button,iframe,img,canvas,svg');
+              for (var i = 0; i < nodes.length; i++) {
+                var r = nodes[i].getBoundingClientRect();
+                if (r.width > 0 && r.height > 0) return false;
+              }
+              return true;
+            })()
+        """.trimIndent()
         private val VIEWPORT_SCRIPT = """
             (() => {
               if (!window.__fqViewport) {
