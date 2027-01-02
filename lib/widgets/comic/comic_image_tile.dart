@@ -151,6 +151,7 @@ class _ComicImageTileState extends State<ComicImageTile> {
   int _attempt = 0;
   bool _retrying = false;
   bool _decoded = false;
+  bool _longPage = false, _regionFailed = false;
   late ComicImage _source = widget.image;
 
   @override
@@ -206,6 +207,7 @@ class _ComicImageTileState extends State<ComicImageTile> {
 
   void _resolve() {
     final attempt = ++_attempt;
+    _longPage = _regionFailed = false;
     _retrying = false;
     _removeListener();
     if (_managed) {
@@ -286,17 +288,46 @@ class _ComicImageTileState extends State<ComicImageTile> {
     super.dispose();
   }
 
+  bool _visibleDetail = false;
+  int _visibilityTicket = 0;
+
   Widget _frame(HomePalette palette) {
-    final high = widget.fullDetail || ComicZoomDetail.of(context);
+    final zoomed = ComicZoomDetail.of(context);
+    final ticket = ++_visibilityTicket;
+    if (zoomed && !widget.fullDetail) {
+      final screen = MediaQuery.sizeOf(context);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || ticket != _visibilityTicket) return;
+        final box = context.findRenderObject() as RenderBox;
+        if (!box.attached || !box.hasSize) return;
+        final rect = Rect.fromPoints(
+          box.localToGlobal(Offset.zero),
+          box.localToGlobal(box.size.bottomRight(Offset.zero)),
+        );
+        final visible = rect.overlaps(Offset.zero & screen);
+        if (visible != _visibleDetail) setState(() => _visibleDetail = visible);
+      });
+    } else {
+      _visibleDetail = false;
+    }
+    final high = widget.fullDetail || (zoomed && _visibleDetail);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final ink = einkModeNotifier.value;
+    final region =
+        high &&
+        !widget.fullDetail &&
+        !ink &&
+        Platform.isAndroid &&
+        _longPage &&
+        !_regionFailed &&
+        _source.localPath != null;
     return LayoutBuilder(
       builder: (context, box) {
         final target = comicDecodeSize(
           box.biggest,
           dpr,
           paged: widget.paged,
-          zoomed: high,
+          zoomed: high && !region,
           quality: widget.quality,
         );
         final provider = _comicProvider(
@@ -309,10 +340,15 @@ class _ComicImageTileState extends State<ComicImageTile> {
           key: ValueKey((_attempt, ink)),
           pool: widget.pool!,
           chapter: widget.chapter,
+          regionPath: region ? _source.localPath : null,
+          regionFailed: () {
+            if (mounted) setState(() => _regionFailed = true);
+          },
           provider: ink ? EinkImageProvider(provider) : provider,
           ready: (w, h) {
             if (!_decoded) {
               _decoded = true;
+              _longPage = h > w * 5 || w > h * 5;
               widget.onReady?.call(w, h);
             }
           },

@@ -191,6 +191,7 @@ class MainActivity : FlutterActivity() {
         // Native ExoPlayer host for DRM short dramas (CENC streaming decrypt).
         flutterEngine.installOnce { NativePlayerPlugin() }
         flutterEngine.installOnce { ReaderDevicePlugin() }
+        flutterEngine.installOnce { ComicRegionPlugin() }
         flutterEngine.installOnce { SystemInsetsPlugin() }
         flutterEngine.installOnce { ReaderCharacterPlugin() }
         flutterEngine.installOnce { ReaderEpubPlugin() }

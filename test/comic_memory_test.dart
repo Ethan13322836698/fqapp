@@ -8,6 +8,7 @@ import 'package:fqapp/services/renderer_capabilities.dart';
 import 'package:fqapp/services/app_theme.dart';
 import 'package:fqapp/widgets/comic/comic_decode_pool.dart';
 import 'package:fqapp/widgets/comic/comic_frame.dart';
+import 'package:fqapp/widgets/comic/comic_region.dart';
 import 'package:fqapp/widgets/comic/comic_idle_trim.dart';
 
 class _Page extends ImageProvider<_Page> {
@@ -26,6 +27,22 @@ class _Page extends ImageProvider<_Page> {
   }
 }
 
+class _BufferedPage extends ImageProvider<_BufferedPage> {
+  _BufferedPage(this.bytes);
+  final Future<ui.ImmutableBuffer> bytes;
+  @override
+  Future<_BufferedPage> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(this);
+  @override
+  ImageStreamCompleter loadImage(
+    _BufferedPage key,
+    ImageDecoderCallback decode,
+  ) => MultiFrameImageStreamCompleter(
+    codec: bytes.then((buffer) => decode(buffer)),
+    scale: 1,
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late ui.Image image;
@@ -34,6 +51,95 @@ void main() {
   });
   tearDownAll(() => image.dispose());
   tearDown(() => lowRamDevice.value = false);
+  test(
+    'region clips a transformed long page without including letterboxing',
+    () {
+      const box = Size(400, 2000);
+      const image = Size(100, 1000);
+      final crop = comicRegion(
+        box,
+        image,
+        const Rect.fromLTWH(0, 1900, 400, 300),
+      )!;
+      expect(crop.target, const Rect.fromLTRB(100, 1876, 300, 2000));
+      expect(crop.source, const Rect.fromLTRB(0, .938, 1, 1));
+      expect(
+        comicRegion(box, image, const Rect.fromLTWH(0, 0, 90, 80)),
+        isNull,
+      );
+      expect(
+        comicRegion(box, image, const Rect.fromLTWH(0, 2010, 400, 80)),
+        isNull,
+      );
+      expect(comicRegion(Size.zero, image, Offset.zero & box), isNull);
+    },
+  );
+
+  testWidgets(
+    'duplicate pages share one flight but release independent leases',
+    (t) async {
+      final pool = ComicDecodePool();
+      final gate = Completer<ui.Image>();
+      final page = _Page(gate.future);
+      var count = 0;
+      final listener = ImageStreamListener((info, _) {
+        count++;
+        info.dispose();
+      });
+      final leave = pool.request(page, ImageConfiguration.empty, 0, listener);
+      final second = pool.request(page, ImageConfiguration.empty, 0, listener);
+      expect(pool.pending, 1);
+      await t.pump();
+      final third = pool.request(page, ImageConfiguration.empty, 0, listener);
+      leave();
+      leave();
+      second();
+      expect(pool.active, 1);
+      expect(pool.joined, 2);
+      gate.complete(image);
+      await t.pump();
+      expect(page.starts, 1);
+      expect(count, 1);
+      expect(pool.bytes, 12800);
+      third();
+      pool.close();
+    },
+  );
+
+  testWidgets('a cleared epoch never joins a stale flight', (t) async {
+    final pool = ComicDecodePool();
+    final gate = Completer<ui.Image>();
+    final page = _Page(gate.future);
+    final listener = ImageStreamListener((i, _) => i.dispose());
+    final a = pool.request(page, ImageConfiguration.empty, 0, listener);
+    await t.pump();
+    pool.clear();
+    final b = pool.request(page, ImageConfiguration.empty, 0, listener);
+    await t.pump();
+    expect(page.starts, 2);
+    a();
+    gate.complete(image);
+    await t.pump();
+    expect(pool.bytes, 12800);
+    b();
+    pool.close();
+  });
+
+  test('fast scrolling respects lower pressure and preview budgets', () {
+    final pool = ComicDecodePool(), preview = ComicDecodePool(preview: true);
+    pool.setFast(true);
+    preview.setFast(true);
+    expect(pool.budget, 16 * ComicDecodePool.mib);
+    expect(preview.budget, ComicDecodePool.mib);
+    pool.pressure();
+    expect(pool.budget, 12 * ComicDecodePool.mib);
+    pool.setFast(false);
+    expect(pool.budget, 12 * ComicDecodePool.mib);
+    pool.moveTo(1);
+    expect(pool.budget, 36 * ComicDecodePool.mib);
+    pool.close();
+    preview.close();
+  });
 
   testWidgets('idle trim is delayed, cancelled on reentry and rate limited', (
     t,
@@ -95,6 +201,34 @@ void main() {
     expect(b.frames, 0);
     a.close();
     b.close();
+  });
+
+  testWidgets('a late download is discarded before starting the codec', (
+    t,
+  ) async {
+    final pool = ComicDecodePool();
+    final gate = Completer<ui.ImmutableBuffer>();
+    final buffer = await t.runAsync(
+      () => ui.ImmutableBuffer.fromUint8List(Uint8List(4)),
+    );
+    final leave = pool.request(
+      _BufferedPage(gate.future),
+      ImageConfiguration.empty,
+      0,
+      ImageStreamListener(
+        (i, _) => fail('cancelled page was displayed'),
+        onError: (e, s) => fail('cancelled page reported a failure'),
+      ),
+    );
+    await t.pump();
+    expect(pool.active, 1);
+    leave();
+    gate.complete(buffer!);
+    await t.pump();
+    expect(pool.skipped, 1);
+    expect(pool.active, 0);
+    expect(pool.bytes, 0);
+    pool.close();
   });
 
   test('decode sizes follow physical width, spread, fit and zoom', () {

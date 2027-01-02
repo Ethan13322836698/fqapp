@@ -22,9 +22,11 @@ extension _ComicReaderPrefetch on _ComicReaderPageState {
         (page - _visiblePage).abs() > 3 ||
         _fast) {
       _fast = true;
+      _pool.setFast(true);
       _settlePace?.cancel();
       _settlePace = Timer(const Duration(milliseconds: 220), () {
         if (!mounted) return;
+        _pool.setFast(false);
         _setState(() => _fast = false);
         _warmNext();
       });

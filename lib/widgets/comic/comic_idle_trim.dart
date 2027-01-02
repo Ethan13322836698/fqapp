@@ -27,7 +27,7 @@ class ComicIdleTrim {
     _readers--;
     if (_readers != 0 ||
         !Platform.isLinux ||
-        peakBytes < 32 * 1024 * 1024 ||
+        peakBytes < 16 * 1024 * 1024 ||
         _busy ||
         _clock.elapsedMilliseconds < _next) {
       return;

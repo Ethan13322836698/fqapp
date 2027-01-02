@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 
 import 'comic_decode_pool.dart';
+import 'comic_region.dart';
 import '../reader/eink_image_provider.dart';
 
 /// Bucket physical pixels so tiny desktop resizes reuse the same decoder key.
@@ -28,13 +29,20 @@ import '../reader/eink_image_provider.dart';
 }
 
 class ComicZoomDetail extends InheritedWidget {
-  const ComicZoomDetail({required this.high, required super.child, super.key});
+  const ComicZoomDetail({
+    required this.high,
+    this.transform,
+    required super.child,
+    super.key,
+  });
   final bool high;
+  final (double, Offset)? transform;
   static bool of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ComicZoomDetail>()?.high ??
       false;
   @override
-  bool updateShouldNotify(ComicZoomDetail oldWidget) => high != oldWidget.high;
+  bool updateShouldNotify(ComicZoomDetail oldWidget) =>
+      high != oldWidget.high || (high && transform != oldWidget.transform);
 }
 
 /// The old frame belongs to this tile only. Never carry it to a different
@@ -47,12 +55,16 @@ class ComicFrame extends StatefulWidget {
     required this.chapter,
     required this.placeholder,
     required this.error,
+    this.regionPath,
+    this.regionFailed,
     this.ready,
     this.failed,
   });
   final ComicDecodePool pool;
   final ImageProvider<Object> provider;
   final int chapter;
+  final String? regionPath;
+  final VoidCallback? regionFailed;
   final Widget placeholder;
   final WidgetBuilder error;
   final void Function(int, int)? ready;
@@ -71,7 +83,7 @@ class _ComicFrameState extends State<ComicFrame> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_cancel == null) _load();
+    if (_cancel == null && !(_debounce?.isActive ?? false)) _load();
   }
 
   @override
@@ -102,6 +114,11 @@ class _ComicFrameState extends State<ComicFrame> {
   }
 
   void _load() {
+    _debounce?.cancel();
+    if (Scrollable.recommendDeferredLoadingForContext(context)) {
+      _debounce = Timer(const Duration(milliseconds: 60), _load);
+      return;
+    }
     _cancel?.call();
     final attempt = ++_attempt;
     _error = false;
@@ -157,9 +174,15 @@ class _ComicFrameState extends State<ComicFrame> {
     }
     final image = frame.image;
     if (image.height > image.width * 5 || image.width > image.height * 5) {
-      return CustomPaint(
+      final base = CustomPaint(
         painter: ComicRegionPainter(image),
         size: Size.infinite,
+      );
+      if (widget.regionPath == null) return base;
+      return _DetailLayer(
+        frame: widget,
+        image: Size(image.width.toDouble(), image.height.toDouble()),
+        base: base,
       );
     }
     return RawImage(
@@ -205,4 +228,89 @@ class ComicRegionPainter extends CustomPainter {
   @override
   bool shouldRepaint(ComicRegionPainter oldDelegate) =>
       image != oldDelegate.image;
+}
+
+class _DetailLayer extends StatefulWidget {
+  const _DetailLayer({
+    required this.frame,
+    required this.image,
+    required this.base,
+  });
+  final ComicFrame frame;
+  final Size image;
+  final Widget base;
+  @override
+  State<_DetailLayer> createState() => _DetailLayerState();
+}
+
+class _DetailLayerState extends State<_DetailLayer> {
+  Timer? _settle;
+  ({Rect source, Rect target})? _region;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    ComicZoomDetail.of(context);
+    MediaQuery.sizeOf(context);
+    _schedule();
+  }
+
+  @override
+  void didUpdateWidget(_DetailLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.image != widget.image ||
+        oldWidget.frame.regionPath != widget.frame.regionPath) {
+      _region = null;
+      _schedule();
+    }
+  }
+
+  void _schedule() {
+    _settle?.cancel();
+    _settle = Timer(const Duration(milliseconds: 140), () {
+      if (!mounted) return;
+      final box = context.findRenderObject() as RenderBox;
+      if (!box.attached || !box.hasSize) return;
+      final screen = MediaQuery.sizeOf(context);
+      final visible = Rect.fromPoints(
+        box.globalToLocal(Offset.zero),
+        box.globalToLocal(screen.bottomRight(Offset.zero)),
+      );
+      final next = comicRegion(box.size, widget.image, visible);
+      if (next != _region) setState(() => _region = next);
+    });
+  }
+
+  @override
+  void dispose() {
+    _settle?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final frame = widget.frame;
+    final region = _region;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        widget.base,
+        if (region != null)
+          Positioned.fromRect(
+            rect: region.target,
+            child: IgnorePointer(
+              child: ComicFrame(
+                key: ValueKey((frame.regionPath, region.source)),
+                pool: frame.pool,
+                chapter: frame.chapter,
+                provider: ComicRegionProvider(frame.regionPath!, region.source),
+                placeholder: const SizedBox.shrink(),
+                error: (_) => const SizedBox.shrink(),
+                failed: (_) => frame.regionFailed?.call(),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }

@@ -153,7 +153,11 @@ class _ComicZoomSurfaceState extends State<ComicZoomSurface> {
               ..scaleByDouble(_scale, _scale, 1, 1),
             child: IgnorePointer(
               ignoring: _zoomed,
-              child: ComicZoomDetail(high: _scale > 1.15, child: widget.child),
+              child: ComicZoomDetail(
+                high: _scale > 1.15,
+                transform: (_scale, _offset),
+                child: widget.child,
+              ),
             ),
           ),
         ),
