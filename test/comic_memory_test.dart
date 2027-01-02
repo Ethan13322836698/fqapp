@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -7,6 +8,7 @@ import 'package:fqapp/services/renderer_capabilities.dart';
 import 'package:fqapp/services/app_theme.dart';
 import 'package:fqapp/widgets/comic/comic_decode_pool.dart';
 import 'package:fqapp/widgets/comic/comic_frame.dart';
+import 'package:fqapp/widgets/comic/comic_idle_trim.dart';
 
 class _Page extends ImageProvider<_Page> {
   _Page(this.future);
@@ -32,6 +34,68 @@ void main() {
   });
   tearDownAll(() => image.dispose());
   tearDown(() => lowRamDevice.value = false);
+
+  testWidgets('idle trim is delayed, cancelled on reentry and rate limited', (
+    t,
+  ) async {
+    var calls = 0;
+    final trim = ComicIdleTrim(() async {
+      calls++;
+    });
+    const large = 48 * ComicDecodePool.mib;
+    const idle = Duration(seconds: 4);
+    trim.open();
+    trim.close(12 * ComicDecodePool.mib);
+    await t.pump(idle);
+    expect(calls, 0);
+    trim.open();
+    trim.open();
+    trim.close(large);
+    await t.pump(idle);
+    expect(calls, 0);
+    trim.close(large);
+    await t.pump(const Duration(seconds: 1));
+    trim.open();
+    await t.pump(idle);
+    expect(calls, 0);
+    trim.close(large);
+    await t.pump(idle);
+    expect(calls, Platform.isLinux ? 1 : 0);
+    trim.open();
+    trim.close(large);
+    await t.pump(idle);
+    expect(calls, Platform.isLinux ? 1 : 0);
+  });
+
+  testWidgets('replacing a pool retires the frame against its original owner', (
+    t,
+  ) async {
+    final a = ComicDecodePool(), b = ComicDecodePool();
+    final page = _Page(Future.value(image));
+    Future<void> show(ComicDecodePool pool) async {
+      await t.pumpWidget(
+        ComicFrame(
+          pool: pool,
+          provider: page,
+          chapter: 0,
+          placeholder: const SizedBox(),
+          error: (_) => const SizedBox(),
+        ),
+      );
+      await t.pump(const Duration(milliseconds: 150));
+      await t.pump();
+    }
+
+    await show(a);
+    expect(a.frames, 1);
+    await show(b);
+    expect(a.frameBytes, 0);
+    expect(b.frames, 1);
+    await t.pumpWidget(const SizedBox());
+    expect(b.frames, 0);
+    a.close();
+    b.close();
+  });
 
   test('decode sizes follow physical width, spread, fit and zoom', () {
     ({int width, int height}) target(
@@ -142,11 +206,20 @@ void main() {
     await t.pump(const Duration(milliseconds: 150));
     int width() => t.widget<RawImage>(find.byType(RawImage)).image!.width;
     expect(width(), 40);
+    expect(pool.frames, 1);
+    expect(pool.frameBytes, 40 * 80 * 4);
     next.complete(high!);
     await t.pump();
     await t.pump();
     expect(width(), 80);
+    expect(pool.frames, 1);
+    expect(pool.frameBytes, 80 * 160 * 4);
+    pool.clear();
+    expect(pool.bytes, 0);
+    expect(pool.frames, 1);
     await t.pumpWidget(const SizedBox());
+    expect(pool.frames, 0);
+    expect(pool.frameBytes, 0);
     pool.close();
     high.dispose();
   });
@@ -192,11 +265,14 @@ void main() {
     expect(pool.active, 2);
     expect(pool.pending, 4);
     pool.close();
+    expect(pool.draining, 2);
     gate.complete(image);
     await t.pump();
     expect(pool.active, 0);
     expect(pool.bytes, 0);
     expect(count, 0);
+    expect(pool.draining, 0);
+    expect(pool.lateFrames, 2);
   });
 
   testWidgets('thumbnails never displace a full page, even on low RAM', (

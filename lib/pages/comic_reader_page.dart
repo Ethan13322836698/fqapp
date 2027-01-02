@@ -296,6 +296,15 @@ class _ComicReaderPageState extends State<ComicReaderPage>
     _settleReadTime();
     _sessionActive = false;
     unawaited(_saveProgress());
+    // _saveProgress snapshots its payload before awaiting the history write.
+    // Do not pin prior chapter manifests and layouts behind pending requests.
+    _images = const [];
+    _ratios = const [];
+    _spans.clear();
+    _readyImages.clear();
+    _layout = _previousLayout = null;
+    _spreads = null;
+    _joining = null;
     _stripRevision.dispose();
     _scroll.dispose();
     _pageController?.dispose();

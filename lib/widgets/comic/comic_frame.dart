@@ -63,6 +63,7 @@ class ComicFrame extends StatefulWidget {
 
 class _ComicFrameState extends State<ComicFrame> {
   ImageInfo? _frame;
+  ComicDecodePool? _owner;
   VoidCallback? _cancel;
   bool _error = false;
   Timer? _debounce;
@@ -93,8 +94,9 @@ class _ComicFrameState extends State<ComicFrame> {
 
   void _release(ImageInfo? old) {
     if (old != null) {
+      final owner = _owner!;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        old.dispose();
+        owner.releaseFrame(old);
       });
     }
   }
@@ -115,6 +117,7 @@ class _ComicFrameState extends State<ComicFrame> {
             return;
           }
           _release(_frame);
+          _owner = widget.pool..retainFrame(info);
           setState(() {
             _frame = info;
             _error = false;
@@ -140,7 +143,9 @@ class _ComicFrameState extends State<ComicFrame> {
   void dispose() {
     _debounce?.cancel();
     _cancel?.call();
-    _frame?.dispose();
+    if (_frame != null) _owner!.releaseFrame(_frame!);
+    _frame = null;
+    _owner = null;
     super.dispose();
   }
 

@@ -6,11 +6,13 @@ import 'package:flutter/painting.dart';
 import '../../services/app_log.dart';
 import '../../services/app_theme.dart';
 import '../../services/renderer_capabilities.dart';
+import 'comic_idle_trim.dart';
 
 /// Own only comic streams. Loading directly avoids pinning another copy in
 /// Flutter's shared ImageCache and leaves book covers and other readers alone.
 class ComicDecodePool {
   ComicDecodePool({this.preview = false}) {
+    if (!preview) comicIdleTrim.open();
     lowRamDevice.addListener(_trim);
     einkModeNotifier.addListener(clear);
   }
@@ -21,6 +23,27 @@ class ComicDecodePool {
   final _running = <_Job>{};
   int _bytes = 0, _epoch = 0, _chapter = 0;
   int _peakBytes = 0;
+  // UI handles can share pixels with each other and with a cache entry.
+  // Report these independently, never add them to the LRU budget.
+  int _frames = 0, _frameBytes = 0, _peakFrameBytes = 0, _late = 0;
+  int get frames => _frames;
+  int get frameBytes => _frameBytes;
+  int get lateFrames => _late;
+  int get draining => _running.where((job) => job.cancelled).length;
+
+  void retainFrame(ImageInfo info) {
+    _frames++;
+    _frameBytes += info.sizeBytes;
+    if (_frameBytes > _peakFrameBytes) _peakFrameBytes = _frameBytes;
+  }
+
+  void releaseFrame(ImageInfo info) {
+    _frames--;
+    _frameBytes -= info.sizeBytes;
+    assert(_frames >= 0 && _frameBytes >= 0);
+    info.dispose();
+  }
+
   int decoded = 0, cancelled = 0, hits = 0;
   bool _paused = false, _closed = false, _pressure = false;
   int get bytes => _bytes;
@@ -36,7 +59,10 @@ class ComicDecodePool {
 
   String get stats =>
       'bytes=$_bytes peakBytes=$_peakBytes budget=$budget entries=${_cache.length} '
-      'active=$active queued=$pending decoded=$decoded hits=$hits cancelled=$cancelled';
+      'active=$active queued=$pending decoded=$decoded hits=$hits cancelled=$cancelled '
+      'frames=$frames frameBytes=$frameBytes peakFrameBytes=$_peakFrameBytes '
+      'draining=$draining late=$lateFrames '
+      'sharedLive=${imageCache.liveImageCount} sharedBytes=${imageCache.currentSizeBytes}';
 
   void moveTo(int chapter) {
     if (_chapter == chapter) return;
@@ -93,6 +119,7 @@ class ComicDecodePool {
       job.cancel();
     }
     _queue.clear();
+    if (!preview) comicIdleTrim.close(_peakBytes);
     if (!preview) AppLog.i('comic-memory', 'exit $stats');
   }
 
@@ -151,6 +178,7 @@ class ComicDecodePool {
           if (first.isCompleted) return;
           first.complete();
           decoded++;
+          if (job.cancelled) _late++;
           if (job.cancelled ||
               epoch != _epoch ||
               size > budget ||
@@ -172,12 +200,16 @@ class ComicDecodePool {
       await first.future.timeout(const Duration(seconds: 45));
     } catch (e, s) {
       if (!job.cancelled) {
+        final onError = job.listener?.onError;
         job.cancel();
-        job.listener.onError?.call(e, s);
+        onError?.call(e, s);
       }
     } finally {
       if (observer != null) source?.removeListener(observer);
       _running.remove(job);
+      if (_closed && !preview && active == 0) {
+        AppLog.i('comic-memory', 'drained $stats');
+      }
       scheduleMicrotask(_pump);
     }
   }
@@ -195,18 +227,23 @@ class _Job {
   final ImageProvider<Object> provider;
   final ImageConfiguration config;
   final int chapter;
-  final ImageStreamListener listener;
+  ImageStreamListener? listener;
   ImageStreamCompleter? stream;
   bool cancelled = false;
   void attach(ImageStreamCompleter source) {
-    if (cancelled) return;
+    final callback = listener;
+    if (callback == null) return;
     stream = source;
-    source.addListener(listener);
+    source.addListener(callback);
   }
 
   void cancel() {
+    final callback = listener;
+    if (callback == null) return;
+    // An in-flight decoder can outlive the route. Drop its State closure now.
+    listener = null;
     cancelled = true;
-    stream?.removeListener(listener);
+    stream?.removeListener(callback);
     stream = null;
   }
 }
