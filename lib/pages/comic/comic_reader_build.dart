@@ -19,6 +19,7 @@ extension _ComicReaderBuild on _ComicReaderPageState {
           };
     final header = AppBar(
       primary: !focus,
+      titleSpacing: MediaQuery.sizeOf(context).width < 420 ? 8 : null,
       backgroundColor: focus ? Colors.transparent : palette.canvas,
       foregroundColor: palette.ink,
       elevation: 0,
@@ -401,9 +402,7 @@ extension _ComicReaderBuild on _ComicReaderPageState {
                     const {0: '关闭', 1: '1 话', 2: '2 话', 3: '3 话'},
                     _preload,
                     (v) => update(_ComicReaderPageState._preloadKey, v, () {
-                      _clearAhead();
-                      _preload = v;
-                      _warmNext();
+                      _setPreload(v);
                     }),
                   ),
                   Padding(
@@ -477,23 +476,28 @@ extension _ComicReaderBuild on _ComicReaderPageState {
 
   Widget _buildChapterTail(HomePalette palette) {
     final error = _nextChapterError;
-    return Center(
-      child: SingleChildScrollView(
-        primary: false,
-        padding: const EdgeInsets.all(16),
-        child: error == null
-            ? Text('正在加载下一章…', style: TextStyle(color: palette.muted))
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('下一章加载失败', style: TextStyle(color: palette.ink)),
-                  Text(error, textAlign: TextAlign.center),
-                  TextButton(
-                    onPressed: () => unawaited(_joinNextChapter(retry: true)),
-                    child: const Text('重试下一章'),
-                  ),
-                ],
-              ),
+    // The user can choose paper opposite to the app theme. Keep errors,
+    // progress and retry controls on their own matching surface.
+    return ColoredBox(
+      color: palette.canvas,
+      child: Center(
+        child: SingleChildScrollView(
+          primary: false,
+          padding: const EdgeInsets.all(16),
+          child: error == null
+              ? Text('正在加载下一章…', style: TextStyle(color: palette.muted))
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('下一章加载失败', style: TextStyle(color: palette.ink)),
+                    Text(error, textAlign: TextAlign.center),
+                    TextButton(
+                      onPressed: () => unawaited(_joinNextChapter(retry: true)),
+                      child: const Text('重试下一章'),
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }

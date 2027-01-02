@@ -21,10 +21,38 @@ extension _ComicReaderPrefetch on _ComicReaderPageState {
     _ahead.clear();
   }
 
+  bool _reusable(_ComicFlight flight) =>
+      !flight.request.isCancelled &&
+      flight.epoch == _epoch &&
+      (!flight.done || flight.age.elapsed < const Duration(minutes: 2));
+
+  // Completed manifests (including denials) survive brief interruptions. Only
+  // cancel in-flight work in the background or outside the requested window.
+  void _trimAhead() {
+    _ahead.removeWhere((chapter, flight) {
+      if (chapter > _chapterIndex &&
+          chapter <= _chapterIndex + _preload &&
+          (_appActive || flight.done) &&
+          _reusable(flight)) {
+        return false;
+      }
+      flight.request.cancel();
+      return true;
+    });
+  }
+
+  void _setPreload(int count) {
+    _preload = count;
+    _memoryPressureChapter = null;
+    _trimAhead();
+    _warmNext();
+  }
+
   void _warmNext() {
     if (!mounted ||
         !_appActive ||
         _preload == 0 ||
+        _memoryPressureChapter == _chapterIndex ||
         _spans.isEmpty ||
         _loading ||
         widget.offlineOnly ||
@@ -32,6 +60,7 @@ extension _ComicReaderPrefetch on _ComicReaderPageState {
         _nextChapterError != null) {
       return;
     }
+    _memoryPressureChapter = null;
     final end = math.min(widget.chapters.length - 1, _chapterIndex + _preload);
     // Only one speculative chapter in flight. Core-backed chapters may
     // already contain hundreds of requests, so don't fan out across books.
@@ -80,10 +109,7 @@ extension _ComicReaderPrefetch on _ComicReaderPageState {
   _ComicFlight _takeChapter(int index) {
     final flight = _ahead.remove(index);
     if (flight != null) {
-      if (flight.epoch == _epoch &&
-          (!flight.done || flight.age.elapsed < const Duration(minutes: 2))) {
-        return flight;
-      }
+      if (_reusable(flight)) return flight;
       flight.request.cancel();
     }
     return _startFlight(index);

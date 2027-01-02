@@ -69,10 +69,14 @@ class _ComicReaderToolbarState extends State<ComicReaderToolbar> {
 
   @override
   Widget build(BuildContext context) {
+    // Six 44dp actions plus the back button leave no title on small phones.
+    final width =
+        MediaQuery.sizeOf(context).width -
+        MediaQuery.viewPaddingOf(context).horizontal;
     final compact =
         _menuOpen ||
-        (HomePalette.of(context).builtInExpressive &&
-            MediaQuery.sizeOf(context).width < 480);
+        width < 420 ||
+        (HomePalette.of(context).builtInExpressive && width < 480);
     return Padding(
       padding: const EdgeInsets.only(right: 4),
       child: Row(

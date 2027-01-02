@@ -123,6 +123,7 @@ class _ComicReaderPageState extends State<ComicReaderPage>
   bool _wide = false;
   bool _continuous = true;
   int _preload = 0;
+  int? _memoryPressureChapter;
   int _quality = 100;
   final _ahead = <int, _ComicFlight>{};
   bool _dualActive = false;
@@ -291,6 +292,13 @@ class _ComicReaderPageState extends State<ComicReaderPage>
   }
 
   @override
+  void didHaveMemoryPressure() {
+    // Don't immediately refill the discarded window on the next scroll event.
+    _memoryPressureChapter = _chapterIndex;
+    _clearAhead();
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final active = state == AppLifecycleState.resumed;
     if (state != AppLifecycleState.inactive) {
@@ -305,12 +313,14 @@ class _ComicReaderPageState extends State<ComicReaderPage>
       _settleReadTime();
       _sessionActive = false;
       _appActive = false;
-      _clearAhead();
+      _trimAhead();
+      _cancelRefreshes(keepAttempts: true);
       _joining?.request.cancel();
       _joining = null;
       unawaited(_saveProgress());
     } else if (active && !_appActive) {
       _appActive = true;
+      _trimAhead();
       _recordVisiblePosition();
       _warmNext();
       _startReadTime();

@@ -187,12 +187,12 @@ extension _ComicReaderSession on _ComicReaderPageState {
     return images;
   }
 
-  void _cancelRefreshes() {
+  void _cancelRefreshes({bool keepAttempts = false}) {
     for (final flight in _refreshes.values) {
       flight.request.cancel();
     }
     _refreshes.clear();
-    _autoRefreshed.clear();
+    if (!keepAttempts) _autoRefreshed.clear();
   }
 
   // A signed URL can expire and a local /src file can be pruned. Re-fetch
@@ -203,6 +203,7 @@ extension _ComicReaderSession on _ComicReaderPageState {
     bool automatic,
   ) async {
     if (!mounted ||
+        !_appActive ||
         generation != _loadGeneration ||
         widget.offlineOnly ||
         index >= _images.length) {
@@ -228,6 +229,7 @@ extension _ComicReaderSession on _ComicReaderPageState {
     try {
       final pages = await flight.pages;
       if (!mounted ||
+          flight.request.isCancelled ||
           generation != _loadGeneration ||
           pages.length != span.length) {
         return null;
