@@ -1,4 +1,6 @@
 import '../widgets/tablet_layout.dart';
+import '../widgets/comic/comic_decode_pool.dart';
+import '../services/app_log.dart';
 import '../services/desktop_platform.dart';
 import '../services/plugin_media.dart';
 import '../services/audio_floating_routes.dart';
@@ -123,6 +125,12 @@ class _ComicReaderPageState extends State<ComicReaderPage>
   bool _wide = false;
   bool _continuous = true;
   int _preload = 0;
+  final _pool = ComicDecodePool();
+  final _previews = ComicDecodePool(preview: true);
+  final _pace = Stopwatch()..start();
+  int? _lastTurn;
+  Timer? _settlePace;
+  bool _fast = false;
   int? _memoryPressureChapter;
   int _quality = 100;
   final _ahead = <int, _ComicFlight>{};
@@ -279,6 +287,9 @@ class _ComicReaderPageState extends State<ComicReaderPage>
     _joining?.request.cancel();
     _cancelRefreshes();
     WidgetsBinding.instance.removeObserver(this);
+    _settlePace?.cancel();
+    _pool.close();
+    _previews.close();
     _unregisterFairMemoryFlush?.call();
     _unregisterFairMemoryFlush = null;
     _saveTimer?.cancel();
@@ -294,6 +305,8 @@ class _ComicReaderPageState extends State<ComicReaderPage>
   @override
   void didHaveMemoryPressure() {
     // Don't immediately refill the discarded window on the next scroll event.
+    _pool.pressure();
+    _previews.pressure();
     _memoryPressureChapter = _chapterIndex;
     _clearAhead();
   }
@@ -302,6 +315,8 @@ class _ComicReaderPageState extends State<ComicReaderPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final active = state == AppLifecycleState.resumed;
     if (state != AppLifecycleState.inactive) {
+      _pool.pause(!active);
+      _previews.pause(!active);
       _deviceActive = active;
       if (active) {
         _syncOrientation();

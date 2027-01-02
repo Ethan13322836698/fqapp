@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'comic_frame.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Keep only active contacts. A scale recognizer's one-finger pan threshold
@@ -150,7 +151,10 @@ class _ComicZoomSurfaceState extends State<ComicZoomSurface> {
             transform: Matrix4.identity()
               ..translateByDouble(_offset.dx, _offset.dy, 0, 1)
               ..scaleByDouble(_scale, _scale, 1, 1),
-            child: IgnorePointer(ignoring: _zoomed, child: widget.child),
+            child: IgnorePointer(
+              ignoring: _zoomed,
+              child: ComicZoomDetail(high: _scale > 1.15, child: widget.child),
+            ),
           ),
         ),
       ),

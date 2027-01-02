@@ -14,6 +14,8 @@ import '../../services/chapter_offline_images.dart';
 import '../home/home_design.dart';
 import '../reader/heif_illustration_provider.dart';
 import '../reader/eink_image_provider.dart';
+import 'comic_decode_pool.dart';
+import 'comic_frame.dart';
 
 /// Default provider for one comic page: memory-only.
 ///
@@ -115,6 +117,9 @@ class ComicImageTile extends StatefulWidget {
   final Future<ComicImage?> Function(bool automatic)? refresh;
   final VoidCallback? onTap;
   final int quality;
+  final ComicDecodePool? pool;
+  final int chapter;
+  final bool paged, fullDetail;
   final VoidCallback? onLongPress;
 
   const ComicImageTile({
@@ -127,6 +132,10 @@ class ComicImageTile extends StatefulWidget {
     this.refresh,
     this.onTap,
     this.quality = 100,
+    this.pool,
+    this.chapter = 0,
+    this.paged = false,
+    this.fullDetail = false,
     this.onLongPress,
   });
 
@@ -138,6 +147,7 @@ class _ComicImageTileState extends State<ComicImageTile> {
   ImageProvider<Object>? _provider;
   ImageStream? _stream;
   ImageStreamListener? _listener;
+  bool get _managed => widget.pool != null && widget.providerFactory == null;
   int _attempt = 0;
   bool _retrying = false;
   bool _decoded = false;
@@ -152,7 +162,7 @@ class _ComicImageTileState extends State<ComicImageTile> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_provider == null) _resolve();
+    if (_provider == null && !_managed) _resolve();
   }
 
   @override
@@ -160,7 +170,8 @@ class _ComicImageTileState extends State<ComicImageTile> {
     super.didUpdateWidget(oldWidget);
     final factoryChanged =
         oldWidget.providerFactory != widget.providerFactory ||
-        oldWidget.quality != widget.quality;
+        oldWidget.quality != widget.quality ||
+        oldWidget.pool != widget.pool;
     if (oldWidget.image != widget.image && _source != widget.image) {
       _source = widget.image;
       // The viewport keys each page by generation and index. A manifest
@@ -197,6 +208,11 @@ class _ComicImageTileState extends State<ComicImageTile> {
     final attempt = ++_attempt;
     _retrying = false;
     _removeListener();
+    if (_managed) {
+      _decoded = false;
+      _provider = null;
+      return;
+    }
     _provider = _createProvider();
     _decoded = false;
     _listener = ImageStreamListener(
@@ -270,6 +286,51 @@ class _ComicImageTileState extends State<ComicImageTile> {
     super.dispose();
   }
 
+  Widget _frame(HomePalette palette) {
+    final high = widget.fullDetail || ComicZoomDetail.of(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final ink = einkModeNotifier.value;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final target = comicDecodeSize(
+          box.biggest,
+          dpr,
+          paged: widget.paged,
+          zoomed: high,
+          quality: widget.quality,
+        );
+        final provider = _comicProvider(
+          _source,
+          target.width,
+          target.height,
+          null,
+        );
+        return ComicFrame(
+          key: ValueKey((_attempt, ink)),
+          pool: widget.pool!,
+          chapter: widget.chapter,
+          provider: ink ? EinkImageProvider(provider) : provider,
+          ready: (w, h) {
+            if (!_decoded) {
+              _decoded = true;
+              widget.onReady?.call(w, h);
+            }
+          },
+          failed: (error) {
+            widget.onFailure?.call();
+            if (widget.refresh != null &&
+                error is NetworkImageLoadException &&
+                const {401, 403, 404, 410}.contains(error.statusCode)) {
+              _retry(automatic: true);
+            }
+          },
+          placeholder: _loadingPlaceholder(palette),
+          error: (_) => _errorPlaceholder(palette),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = HomePalette.of(context);
@@ -279,17 +340,20 @@ class _ComicImageTileState extends State<ComicImageTile> {
       child: GestureDetector(
         onTap: widget.onTap,
         onLongPress: widget.onLongPress,
-        child: Image(
-          key: ValueKey(_attempt),
-          image: _provider!,
-          fit: BoxFit.contain,
-          width: double.infinity,
-          height: double.infinity,
-          gaplessPlayback: false,
-          frameBuilder: (context, child, frame, synchronous) =>
-              frame != null ? child : _loadingPlaceholder(palette),
-          errorBuilder: (context, error, stack) => _errorPlaceholder(palette),
-        ),
+        child: _managed
+            ? _frame(palette)
+            : Image(
+                key: ValueKey(_attempt),
+                image: _provider!,
+                fit: BoxFit.contain,
+                width: double.infinity,
+                height: double.infinity,
+                gaplessPlayback: false,
+                frameBuilder: (context, child, frame, synchronous) =>
+                    frame != null ? child : _loadingPlaceholder(palette),
+                errorBuilder: (context, error, stack) =>
+                    _errorPlaceholder(palette),
+              ),
       ),
     );
   }

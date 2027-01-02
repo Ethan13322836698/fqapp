@@ -8,6 +8,7 @@ import '../../models/comic_reading_mode.dart';
 import '../../services/comic_page_layout.dart';
 import '../reader/reader_scroll_anchor.dart';
 import 'comic_image_tile.dart';
+import 'comic_decode_pool.dart';
 import 'comic_page_sliver.dart';
 
 /// 漫画页面视图：条漫连续滚动，单页模式按阅读方向翻页。
@@ -31,6 +32,9 @@ class ComicReaderViewport extends StatelessWidget {
     required this.onOpenImage,
     this.spreads,
     this.quality = 100,
+    this.pool,
+    this.chapterAt,
+    this.fast = false,
     this.onToggleMenu,
     required this.pageNumberAt,
     this.chapterTail,
@@ -40,6 +44,9 @@ class ComicReaderViewport extends StatelessWidget {
 
   final ComicSpreads? spreads;
   final int quality;
+  final ComicDecodePool? pool;
+  final int Function(int)? chapterAt;
+  final bool fast;
   final List<ComicImage> images;
   final int generation;
   final ComicReadingMode mode;
@@ -84,7 +91,8 @@ class ComicReaderViewport extends StatelessWidget {
     controller: controller,
     // Avoid keeping three full spreads decoded for a stationary view.
     allowImplicitScrolling:
-        spreads == null || MediaQuery.accessibleNavigationOf(context),
+        (spreads == null && !fast) ||
+        MediaQuery.accessibleNavigationOf(context),
     scrollDirection: mode == ComicReadingMode.pageVertical
         ? Axis.vertical
         : Axis.horizontal,
@@ -117,7 +125,7 @@ class ComicReaderViewport extends StatelessWidget {
   Widget _stripView(double width, ComicPageLayout layout) => CustomScrollView(
     key: const ValueKey('comic-reader-pages'),
     controller: scrollController,
-    scrollCacheExtent: const ScrollCacheExtent.viewport(1),
+    scrollCacheExtent: ScrollCacheExtent.viewport(fast ? 0.15 : 1),
     semanticChildCount: images.length,
     slivers: [
       ReaderScrollAnchor(
@@ -147,6 +155,9 @@ class ComicReaderViewport extends StatelessWidget {
       child: ComicImageTile(
         key: ValueKey('comic-image-$generation-$index'),
         quality: quality,
+        pool: pool,
+        chapter: chapterAt?.call(index) ?? 0,
+        paged: mode.isPaged,
         image: images[index],
         pageNumber: pageNumberAt(index),
         providerFactory: providerFactory,

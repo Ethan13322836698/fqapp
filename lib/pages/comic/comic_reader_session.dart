@@ -74,6 +74,7 @@ extension _ComicReaderSession on _ComicReaderPageState {
     _stripAnchor = null;
     _spreads = null;
     _cancelRefreshes();
+    _pool.moveTo(_chapterIndex);
     _joining = null;
     _setState(() {
       _loading = true;
@@ -487,6 +488,7 @@ extension _ComicReaderSession on _ComicReaderPageState {
     final chapter = _spanAt(page).chapter;
     if (_visiblePage != page) _stripAnchor = null;
     if (_visiblePage != page || _chapterIndex != chapter) {
+      _updateWindow(chapter, page);
       _setState(() {
         _visiblePage = page;
         _chapterIndex = chapter;
@@ -712,12 +714,15 @@ extension _ComicReaderSession on _ComicReaderPageState {
   Future<void> _showImage(int index) {
     final generation = _loadGeneration;
     final image = _images[index];
+    final chapter = _spanAt(index).chapter;
     final pageNumber = _pageNumberAt(index);
     final ratio = _ratios[index];
     return Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => ComicImageViewer(
           image: image,
+          pool: _pool,
+          chapter: chapter,
           pageNumber: pageNumber,
           providerFactory: widget.imageProviderFactory,
           aspectRatio: ratio,

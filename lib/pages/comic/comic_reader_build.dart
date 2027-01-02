@@ -92,6 +92,7 @@ extension _ComicReaderBuild on _ComicReaderPageState {
                         _readingMode,
                       )),
                       pages: _images,
+                      pool: _previews,
                       start: span.start,
                       count: span.length,
                       page: _visiblePage - span.start,
@@ -443,6 +444,9 @@ extension _ComicReaderBuild on _ComicReaderPageState {
         ),
         child: ComicReaderViewport(
           spreads: _turns,
+          pool: _pool,
+          chapterAt: (i) => _spanAt(i).chapter,
+          fast: _fast,
           quality: _quality,
           images: _images,
           generation: generation,

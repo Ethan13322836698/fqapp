@@ -7,6 +7,7 @@ import '../../models/chapter_media.dart';
 import '../../services/audio_floating_routes.dart';
 import '../home/home_design.dart';
 import 'comic_image_tile.dart';
+import 'comic_decode_pool.dart';
 
 /// 漫画大图查看器（点单页进入，可双指缩放）。
 ///
@@ -14,6 +15,8 @@ import 'comic_image_tile.dart';
 /// Lucide x。官方 PreviewImageActivity 会隐藏悬浮播放胶囊，这里保持。
 class ComicImageViewer extends StatelessWidget {
   final ComicImage image;
+  final ComicDecodePool? pool;
+  final int chapter;
   final int pageNumber;
   final double aspectRatio;
   final ImageProvider<Object> Function(ComicImage image)? providerFactory;
@@ -22,6 +25,8 @@ class ComicImageViewer extends StatelessWidget {
   const ComicImageViewer({
     super.key,
     required this.image,
+    this.pool,
+    this.chapter = 0,
     required this.pageNumber,
     required this.aspectRatio,
     this.providerFactory,
@@ -60,6 +65,9 @@ class ComicImageViewer extends StatelessWidget {
                 height: math.max(width / aspectRatio, constraints.maxHeight),
                 child: ComicImageTile(
                   image: image,
+                  pool: pool,
+                  chapter: chapter,
+                  fullDetail: true,
                   pageNumber: pageNumber,
                   providerFactory: providerFactory,
                   refresh: refresh,

@@ -14,6 +14,29 @@ class _ComicFlight {
 }
 
 extension _ComicReaderPrefetch on _ComicReaderPageState {
+  void _updateWindow(int chapter, int page) {
+    final now = _pace.elapsedMilliseconds;
+    final last = _lastTurn;
+    _lastTurn = now;
+    if (last != null && now - last < 110 ||
+        (page - _visiblePage).abs() > 3 ||
+        _fast) {
+      _fast = true;
+      _settlePace?.cancel();
+      _settlePace = Timer(const Duration(milliseconds: 220), () {
+        if (!mounted) return;
+        _setState(() => _fast = false);
+        _warmNext();
+      });
+    }
+    if (chapter == _chapterIndex) return;
+    _pool.moveTo(chapter);
+    _readyImages.removeWhere(
+      (i) => i != _lastReadPage && (_spanAt(i).chapter - chapter).abs() > 1,
+    );
+    AppLog.d('comic-memory', 'chapter=$chapter ${_pool.stats}');
+  }
+
   void _clearAhead() {
     for (final flight in _ahead.values) {
       flight.request.cancel();
@@ -52,6 +75,7 @@ extension _ComicReaderPrefetch on _ComicReaderPageState {
     if (!mounted ||
         !_appActive ||
         _preload == 0 ||
+        _fast ||
         _memoryPressureChapter == _chapterIndex ||
         _spans.isEmpty ||
         _loading ||

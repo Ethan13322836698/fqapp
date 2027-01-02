@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/chapter_media.dart';
 import 'comic_image_tile.dart';
+import 'comic_decode_pool.dart';
+import 'comic_frame.dart';
 
 /// Preview without moving the viewport or writing reading history until release.
 class ComicScrubber extends StatefulWidget {
@@ -17,8 +19,10 @@ class ComicScrubber extends StatefulWidget {
     required this.page,
     required this.onSeek,
     this.providerFactory,
+    this.pool,
   });
   final List<ComicImage> pages;
+  final ComicDecodePool? pool;
   final int start, count, page;
   final ValueChanged<int> onSeek;
   final ImageProvider<Object> Function(ComicImage)? providerFactory;
@@ -142,6 +146,17 @@ class _ComicScrubberState extends State<ComicScrubber> {
                         height: 112,
                         child: _thumb == null
                             ? const Icon(Icons.photo_outlined)
+                            : widget.pool != null &&
+                                  widget.providerFactory == null
+                            ? ComicFrame(
+                                key: ValueKey(_draft),
+                                pool: widget.pool!,
+                                provider: _thumb!,
+                                chapter: 0,
+                                placeholder: const Icon(Icons.photo_outlined),
+                                error: (_) =>
+                                    const Icon(Icons.broken_image_outlined),
+                              )
                             : Image(
                                 image: _thumb!,
                                 fit: BoxFit.contain,
