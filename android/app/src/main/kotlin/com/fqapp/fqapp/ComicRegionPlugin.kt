@@ -63,10 +63,16 @@ class ComicRegionPlugin : FlutterPlugin {
         if (Build.VERSION.SDK_INT < 24) return null
         file.inputStream().use { if (it.read() != 255 || it.read() != 216) return null }
         val orientation = ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
-        if (orientation != 1) return null
-        val decoder = BitmapRegionDecoder.newInstance(file.path, false) ?: return null
+        if (!untransformed(orientation)) return null
+        val decoder = BitmapRegionDecoder.newInstance(file.path, false)
         return tile(decoder, bounds)
     }
+
+    // Platform ExifInterface can synthesize UNDEFINED for an untagged JPEG.
+    // Both it and NORMAL share the decoder's native coordinate system.
+    private fun untransformed(orientation: Int) =
+        orientation == ExifInterface.ORIENTATION_UNDEFINED ||
+            orientation == ExifInterface.ORIENTATION_NORMAL
 
     private fun valid(bounds: List<Double>) =
         bounds.size == 4 && bounds.all { it.isFinite() && it in 0.0..1.0 } &&
@@ -80,8 +86,8 @@ class ComicRegionPlugin : FlutterPlugin {
         val orientation = ByteArrayInputStream(source).use {
             ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
         }
-        if (orientation != 1) return null
-        val decoder = BitmapRegionDecoder.newInstance(source, 0, source.size, false) ?: return null
+        if (!untransformed(orientation)) return null
+        val decoder = BitmapRegionDecoder.newInstance(source, 0, source.size, false)
         return tile(decoder, bounds)
     }
 

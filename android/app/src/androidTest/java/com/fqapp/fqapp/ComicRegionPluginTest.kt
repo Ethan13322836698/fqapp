@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.media.ExifInterface
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import org.junit.Assert.assertArrayEquals
@@ -40,6 +41,12 @@ class ComicRegionPluginTest {
                 tile.recycle()
             }
             assertNull(plugin.decode(file, listOf(0.0, 0.8, 1.0, 0.2)))
+            ExifInterface(file.path).apply {
+                setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_ROTATE_90.toString())
+                saveAttributes()
+            }
+            assertNull(plugin.decode(file, bounds))
+            assertNull(plugin.decode(file.readBytes(), bounds))
             file.writeText("not an image")
             assertNull(plugin.decode(file, bounds))
         } finally {
