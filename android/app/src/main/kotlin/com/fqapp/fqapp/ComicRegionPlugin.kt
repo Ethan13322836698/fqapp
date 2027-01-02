@@ -8,11 +8,12 @@ import android.media.ExifInterface
 import android.os.Build
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.ceil
 
-/** Optional detail layer for offline JPEG strips. Never return file names or errors. */
+/** Detail layer for local and in-memory JPEG strips. Never return file names or errors. */
 class ComicRegionPlugin : FlutterPlugin {
     private lateinit var channel: MethodChannel
 
@@ -33,9 +34,14 @@ class ComicRegionPlugin : FlutterPlugin {
                 result.notImplemented()
             } else {
                 val bytes = try {
-                    val file = File(requireNotNull(call.argument<String>("path"))).canonicalFile
                     val bounds = requireNotNull(call.argument<List<Double>>("rect"))
-                    if (roots.any { file.path.startsWith(it) }) decode(file, bounds) else null
+                    val source = call.argument<ByteArray>("bytes")
+                    if (source != null) {
+                        decode(source, bounds)
+                    } else {
+                        val file = File(requireNotNull(call.argument<String>("path"))).canonicalFile
+                        if (roots.any { file.path.startsWith(it) }) decode(file, bounds) else null
+                    }
                 } catch (_: Exception) {
                     null
                 } catch (_: OutOfMemoryError) {
@@ -53,13 +59,33 @@ class ComicRegionPlugin : FlutterPlugin {
     @Suppress("DEPRECATION")
     internal fun decode(file: File, bounds: List<Double>): ByteArray? {
         if (!file.isFile || file.length() !in 1L..16_777_216L) return null
-        if (bounds.size != 4 || bounds.any { !it.isFinite() || it !in 0.0..1.0 }) return null
-        if (bounds[0] >= bounds[2] || bounds[1] >= bounds[3]) return null
+        if (!valid(bounds)) return null
         if (Build.VERSION.SDK_INT < 24) return null
         file.inputStream().use { if (it.read() != 255 || it.read() != 216) return null }
         val orientation = ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
         if (orientation != 1) return null
         val decoder = BitmapRegionDecoder.newInstance(file.path, false) ?: return null
+        return tile(decoder, bounds)
+    }
+
+    private fun valid(bounds: List<Double>) =
+        bounds.size == 4 && bounds.all { it.isFinite() && it in 0.0..1.0 } &&
+            bounds[0] < bounds[2] && bounds[1] < bounds[3]
+
+    @Suppress("DEPRECATION")
+    internal fun decode(source: ByteArray, bounds: List<Double>): ByteArray? {
+        if (Build.VERSION.SDK_INT < 24 || !valid(bounds)) return null
+        if (source.size !in 3..4_194_304 || source[0] != 0xff.toByte() ||
+            source[1] != 0xd8.toByte() || source[2] != 0xff.toByte()) return null
+        val orientation = ByteArrayInputStream(source).use {
+            ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
+        }
+        if (orientation != 1) return null
+        val decoder = BitmapRegionDecoder.newInstance(source, 0, source.size, false) ?: return null
+        return tile(decoder, bounds)
+    }
+
+    private fun tile(decoder: BitmapRegionDecoder, bounds: List<Double>): ByteArray? {
         try {
             val w = decoder.width
             val h = decoder.height

@@ -9,16 +9,19 @@ import '../../services/app_theme.dart';
 import '../../services/renderer_capabilities.dart';
 import 'comic_idle_trim.dart';
 import 'comic_region.dart';
+import 'comic_region_bytes.dart';
 
 /// Own only comic streams. Loading directly avoids pinning another copy in
 /// Flutter's shared ImageCache and leaves book covers and other readers alone.
 class ComicDecodePool {
   ComicDecodePool({this.preview = false}) {
     if (!preview) comicIdleTrim.open();
+    _trim();
     lowRamDevice.addListener(_trim);
     einkModeNotifier.addListener(clear);
   }
   final bool preview;
+  late final regionBytes = ComicRegionBytes(_trim);
   static const mib = 1024 * 1024;
   final _cache = <Object, _Entry>{};
   final _queue = Queue<_Job>();
@@ -72,7 +75,7 @@ class ComicDecodePool {
   }
 
   String get stats =>
-      'bytes=$_bytes peakBytes=$_peakBytes budget=$budget entries=${_cache.length} '
+      'bytes=$_bytes encodedBytes=${regionBytes.bytes} peakBytes=$_peakBytes budget=$budget entries=${_cache.length} '
       'active=$active queued=$pending decoded=$decoded hits=$hits cancelled=$cancelled '
       'frames=$frames frameBytes=$frameBytes peakFrameBytes=$_peakFrameBytes '
       'joined=$joined skipped=$skipped fast=$_fast draining=$draining late=$lateFrames '
@@ -86,9 +89,15 @@ class ComicDecodePool {
   }
 
   void _trim() {
+    regionBytes.configure(
+      _chapter,
+      enabled:
+          !preview && !_paused && !_closed && !_pressure && !lowRamDevice.value,
+    );
     for (final key in _cache.keys.toList()) {
       final entry = _cache[key]!;
-      if ((entry.chapter - _chapter).abs() > 1 || _bytes > budget) {
+      if ((entry.chapter - _chapter).abs() > 1 ||
+          _bytes + regionBytes.bytes > budget) {
         _drop(key);
       }
     }
@@ -103,6 +112,7 @@ class ComicDecodePool {
 
   void clear() {
     ++_epoch;
+    regionBytes.clear();
     for (final key in _cache.keys.toList()) {
       _drop(key);
     }
@@ -111,11 +121,13 @@ class ComicDecodePool {
   void pressure() {
     _pressure = true;
     clear();
+    _trim();
     AppLog.i('comic-memory', 'pressure $stats');
   }
 
   void pause(bool value) {
     _paused = value;
+    _trim();
     if (value) {
       clear();
     } else {
@@ -126,6 +138,7 @@ class ComicDecodePool {
   void close() {
     if (_closed) return;
     _closed = true;
+    regionBytes.close();
     lowRamDevice.removeListener(_trim);
     einkModeNotifier.removeListener(clear);
     clear();

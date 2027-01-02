@@ -101,6 +101,7 @@ extension _ComicReaderBuild on _ComicReaderPageState {
                     ),
                   ),
                 ComicChapterBar(
+                  onDirectory: _showDirectory,
                   floating: focus,
                   chapterIndex: _chapterIndex,
                   chapterCount: widget.chapters.length,
@@ -221,14 +222,56 @@ extension _ComicReaderBuild on _ComicReaderPageState {
 
   void _toggleComicMenu() => _setState(() => _menuVisible = !_menuVisible);
 
-  Future<void> _saveDisplayPreference(String key, Object value) async {
+  Map<String, Object> get _displaySnapshot => {
+    _ComicReaderPageState._focusKey: _focus,
+    _ComicReaderPageState._statusKey: _showStatus,
+    _ComicReaderPageState._paperKey: _paper,
+    _ComicReaderPageState._dualKey: _autoDual,
+    _ComicReaderPageState._smartKey: _smartSpreads,
+    _ComicReaderPageState._trimKey: _trimBorders,
+    _ComicReaderPageState._qualityKey: _quality,
+    _ComicReaderPageState._continuousKey: _continuous,
+    _ComicReaderPageState._preloadKey: _preload,
+  };
+
+  void _readDisplay({required bool initial}) {
+    final prefs = _display!;
+    final quality = prefs.get(_ComicReaderPageState._qualityKey);
+    _quality = quality is int && const {50, 75, 100}.contains(quality)
+        ? quality
+        : 100;
+    _layoutRevision++;
+    _trimBorders = prefs.get(_ComicReaderPageState._trimKey) == true;
+    _focus = prefs.get(_ComicReaderPageState._focusKey) == true;
+    _showStatus = prefs.get(_ComicReaderPageState._statusKey) != false;
+    _paper = switch (prefs.get(_ComicReaderPageState._paperKey)) {
+      'light' => 'light',
+      'dark' => 'dark',
+      _ => 'auto',
+    };
+    final continuous = prefs.get(_ComicReaderPageState._continuousKey) != false;
+    final count = prefs.get(_ComicReaderPageState._preloadKey);
+    final preload = count is int ? count.clamp(0, 3) : 0;
+    final smart = prefs.get(_ComicReaderPageState._smartKey) != false;
+    final dual = prefs.get(_ComicReaderPageState._dualKey) == true;
+    if (initial) {
+      _continuous = continuous;
+      _preload = preload;
+      _smartSpreads = smart;
+      _autoDual = dual;
+      return;
+    }
+    _menuVisible = _focus;
+    if (_continuous != continuous) _setContinuous(continuous);
+    if (_preload != preload) _setPreload(preload);
+    if (_smartSpreads != smart) _setSmartSpreads(smart);
+    _autoDual = dual;
+    _syncSpreads();
+  }
+
+  Future<void> _saveDisplayPreference(Future<bool>? operation) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final saved = switch (value) {
-        bool v => await prefs.setBool(key, v),
-        int v => await prefs.setInt(key, v),
-        _ => await prefs.setString(key, value as String),
-      };
+      final saved = await operation ?? false;
       if (saved) return;
     } catch (_) {
       // A storage failure does not invalidate the current reading session.
@@ -272,6 +315,7 @@ extension _ComicReaderBuild on _ComicReaderPageState {
           ),
         Builder(
           builder: (context) => ListTile(
+            dense: true,
             title: const Text('默认阅读模式'),
             subtitle: Text(_defaultMode.label),
             trailing: const Icon(LucideIcons.chevron_right),
@@ -284,17 +328,31 @@ extension _ComicReaderBuild on _ComicReaderPageState {
               if (!mounted) return;
               _setState(change);
               refresh(() {});
-              unawaited(_saveDisplayPreference(key, value));
+              unawaited(_saveDisplayPreference(_display?.write(key, value)));
             }
 
             Widget heading(String text) => Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-              child: Text(
-                text,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: HomePalette.of(context).accentText,
-                  fontWeight: FontWeight.bold,
-                ),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+              child: Row(
+                children: [
+                  Icon(
+                    text == '画面与手势'
+                        ? LucideIcons.sliders_horizontal
+                        : LucideIcons.book_open,
+                    size: 17,
+                    color: HomePalette.of(context).accentText,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      text,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: HomePalette.of(context).accentText,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             );
             Widget choices<T extends Object>(
@@ -328,8 +386,26 @@ extension _ComicReaderBuild on _ComicReaderPageState {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (_display != null)
+                  SwitchListTile(
+                    dense: true,
+                    key: const ValueKey('comic-book-profile'),
+                    title: const Text('本漫画独立设置'),
+                    subtitle: Text(
+                      _display!.enabled ? '下方选项仅应用于本漫画' : '下方选项与其他漫画共用',
+                    ),
+                    value: _display!.enabled,
+                    onChanged: (value) {
+                      if (!mounted) return;
+                      final save = _display!.toggle(value, _displaySnapshot);
+                      _setState(() => _readDisplay(initial: false));
+                      refresh(() {});
+                      unawaited(_saveDisplayPreference(save));
+                    },
+                  ),
                 heading('画面与手势'),
                 SwitchListTile(
+                  dense: true,
                   title: const Text('沉浸阅读'),
                   subtitle: const Text('轻触显示或隐藏工具栏，长按查看大图'),
                   value: _focus,
@@ -341,6 +417,7 @@ extension _ComicReaderBuild on _ComicReaderPageState {
                 ),
                 if (_focus)
                   SwitchListTile(
+                    dense: true,
                     title: const Text('显示时间和页码'),
                     value: _showStatus,
                     onChanged: (value) => update(
@@ -362,12 +439,33 @@ extension _ComicReaderBuild on _ComicReaderPageState {
                   ),
                 SwitchListTile(
                   title: const Text('横屏自动双页'),
-                  subtitle: const Text('宽度达到 600 时并排显示，竖向翻页保持单页'),
+                  subtitle: const Text('宽屏横向阅读时并排显示，竖向翻页保持单页'),
                   value: _autoDual,
                   onChanged: (v) =>
                       update(_ComicReaderPageState._dualKey, v, () {
                         _autoDual = v;
                         _syncSpreads();
+                      }),
+                ),
+                if (_autoDual)
+                  SwitchListTile(
+                    title: const Text('识别跨页画面'),
+                    subtitle: const Text('横图独占一屏，竖图按顺序配对'),
+                    value: _smartSpreads,
+                    onChanged: (v) => update(
+                      _ComicReaderPageState._smartKey,
+                      v,
+                      () => _setSmartSpreads(v),
+                    ),
+                  ),
+                SwitchListTile(
+                  title: const Text('智能裁白边'),
+                  subtitle: const Text('收窄普通漫画页两侧的白边，保留原图和超长图'),
+                  value: _trimBorders,
+                  onChanged: (v) =>
+                      update(_ComicReaderPageState._trimKey, v, () {
+                        _trimBorders = v;
+                        _layoutRevision++;
                       }),
                 ),
                 const Padding(
@@ -443,6 +541,21 @@ extension _ComicReaderBuild on _ComicReaderPageState {
           _focus,
         ),
         child: ComicReaderViewport(
+          onTrim: !_trimBorders
+              ? null
+              : (index, scale) {
+                  if (!mounted ||
+                      !_trimBorders ||
+                      _loadGeneration != generation ||
+                      index >= _images.length) {
+                    return;
+                  }
+                  final image = _images[index];
+                  if ((_trimScale[image] ?? 1) == scale) return;
+                  _trimScale[image] = scale;
+                  _layoutRevision++;
+                  if (!_pagedMode) _stripRevision.value = _layoutRevision;
+                },
           spreads: _turns,
           pool: _pool,
           chapterAt: (i) => _spanAt(i).chapter,

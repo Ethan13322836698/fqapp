@@ -14,6 +14,7 @@ class ComicChapterBar extends StatelessWidget {
   const ComicChapterBar({
     super.key,
     this.floating = false,
+    this.onDirectory,
     required this.chapterIndex,
     required this.chapterCount,
     required this.visiblePage,
@@ -23,6 +24,7 @@ class ComicChapterBar extends StatelessWidget {
   });
 
   final bool floating;
+  final VoidCallback? onDirectory;
   final int chapterIndex;
   final int chapterCount;
   final int visiblePage;
@@ -59,6 +61,79 @@ class ComicChapterBar extends StatelessWidget {
     );
   }
 
+  Widget _position(BuildContext context, HomePalette palette) {
+    final label = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '第 ${chapterIndex + 1} / $chapterCount 章',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 12,
+            height: 1.2,
+            fontFeatures: const [FontFeature.tabularFigures()],
+            color: palette.muted,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          _pageLabel,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 15,
+            height: 1.2,
+            fontFeatures: const [FontFeature.tabularFigures()],
+            fontWeight: FontWeight.w600,
+            color: palette.ink,
+          ),
+        ),
+      ],
+    );
+    if (onDirectory == null) return label;
+    return Center(
+      child: Semantics(
+        button: true,
+        hint: '打开章节目录',
+        child: InkWell(
+          key: const ValueKey('comic-chapter-shortcut'),
+          onTap: onDirectory,
+          borderRadius: BorderRadius.circular(16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (MediaQuery.sizeOf(context).width >= 360) ...[
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: palette.soft,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Icon(
+                          LucideIcons.list,
+                          size: 17,
+                          color: palette.accentText,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Flexible(child: label),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = HomePalette.of(context);
@@ -87,37 +162,7 @@ class ComicChapterBar extends StatelessWidget {
                     icon: LucideIcons.skip_back,
                     onPressed: onPrevious,
                   ),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '第 ${chapterIndex + 1} / $chapterCount 章',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.2,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            color: palette.muted,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _pageLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 15,
-                            height: 1.2,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            fontWeight: FontWeight.w600,
-                            color: palette.ink,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  Expanded(child: _position(context, palette)),
                   ComicChromeButton(
                     tooltip: '下一章',
                     icon: LucideIcons.skip_forward,

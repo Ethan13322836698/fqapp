@@ -17,6 +17,13 @@ class _PinchRecognizer extends OneSequenceGestureRecognizer {
   @override
   void addAllowedPointer(PointerDownEvent event) {
     super.addAllowedPointer(event);
+    // Keep the original focal pair stable. A stray third contact must not
+    // freeze it, replace a lifted finger or trigger a tap on the page.
+    if (_contacts.length == 2) {
+      resolvePointer(event.pointer, GestureDisposition.accepted);
+      stopTrackingPointer(event.pointer);
+      return;
+    }
     _contacts[event.pointer] = event.localPosition;
     if (_contacts.length >= 2) {
       _claimed = true;

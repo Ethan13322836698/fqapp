@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import 'comic_decode_pool.dart';
 import 'comic_region.dart';
+import 'comic_trim.dart';
 import '../reader/eink_image_provider.dart';
 
 /// Bucket physical pixels so tiny desktop resizes reuse the same decoder key.
@@ -56,6 +57,7 @@ class ComicFrame extends StatefulWidget {
     required this.placeholder,
     required this.error,
     this.regionPath,
+    this.onlineRegion = false,
     this.regionFailed,
     this.ready,
     this.failed,
@@ -64,6 +66,7 @@ class ComicFrame extends StatefulWidget {
   final ImageProvider<Object> provider;
   final int chapter;
   final String? regionPath;
+  final bool onlineRegion;
   final VoidCallback? regionFailed;
   final Widget placeholder;
   final WidgetBuilder error;
@@ -185,6 +188,9 @@ class _ComicFrameState extends State<ComicFrame> {
         base: base,
       );
     }
+    if (ComicTrimScope.of(context) && widget.provider is! ComicRegionProvider) {
+      return ComicTrimmedImage(image: image);
+    }
     return RawImage(
       image: image,
       fit: BoxFit.contain,
@@ -259,7 +265,8 @@ class _DetailLayerState extends State<_DetailLayer> {
   void didUpdateWidget(_DetailLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.image != widget.image ||
-        oldWidget.frame.regionPath != widget.frame.regionPath) {
+        oldWidget.frame.regionPath != widget.frame.regionPath ||
+        oldWidget.frame.onlineRegion != widget.frame.onlineRegion) {
       _region = null;
       _schedule();
     }
@@ -300,10 +307,18 @@ class _DetailLayerState extends State<_DetailLayer> {
             rect: region.target,
             child: IgnorePointer(
               child: ComicFrame(
-                key: ValueKey((frame.regionPath, region.source)),
+                key: ValueKey((
+                  frame.regionPath,
+                  frame.onlineRegion,
+                  region.source,
+                )),
                 pool: frame.pool,
                 chapter: frame.chapter,
-                provider: ComicRegionProvider(frame.regionPath!, region.source),
+                provider: ComicRegionProvider(
+                  frame.regionPath!,
+                  region.source,
+                  online: frame.onlineRegion ? frame.pool.regionBytes : null,
+                ),
                 placeholder: const SizedBox.shrink(),
                 error: (_) => const SizedBox.shrink(),
                 failed: (_) => frame.regionFailed?.call(),

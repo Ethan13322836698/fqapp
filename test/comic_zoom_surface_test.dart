@@ -33,6 +33,26 @@ void main() {
     expect(_matrix(tester).isIdentity(), isTrue);
   });
 
+  testWidgets('第三根手指不应冻结双指缩放或干扰抬手后的平移', (t) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await t.pumpWidget(_reader(scroll));
+    final left = await t.startGesture(const Offset(350, 300), pointer: 1);
+    final right = await t.startGesture(const Offset(450, 300), pointer: 2);
+    final extra = await t.startGesture(const Offset(300, 100), pointer: 3);
+    await left.moveBy(const Offset(-100, 0));
+    await t.pump();
+    expect(_matrix(t).getMaxScaleOnAxis(), 2);
+    await right.up();
+    await extra.moveBy(const Offset(60, 80));
+    await left.moveBy(const Offset(20, 30));
+    await t.pump();
+    expect(_matrix(t).getMaxScaleOnAxis(), 2);
+    expect(scroll.offset, 0);
+    await left.up();
+    await extra.up();
+  });
+
   for (final cancel in [false, true]) {
     testWidgets(cancel ? '取消双指手势后残留手指不再移动画面' : '切换阅读内容时中断仍按住的双指', (
       tester,

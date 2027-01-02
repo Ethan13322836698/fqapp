@@ -10,6 +10,8 @@ import 'package:path_provider/path_provider.dart';
 import '../models/chapter_media.dart';
 import '../models/media_item.dart';
 import 'chapter_cache_store.dart';
+import 'chapter_illustration_download.dart';
+import 'chapter_offline_images.dart';
 
 typedef ComicSummary = ({
   MediaItem item,
@@ -107,11 +109,23 @@ class ComicDownloadStore {
   Future<ComicSummary?> summary(
     MediaItem item, {
     List<Chapter>? chapters,
-  }) async => _summary(await _book(item), chapters: chapters);
+    bool verifyPages = false,
+    void Function(String id, int missing)? onIncomplete,
+    bool Function()? cancelled,
+  }) async => _summary(
+    await _book(item),
+    chapters: chapters,
+    verifyPages: verifyPages,
+    onIncomplete: onIncomplete,
+    cancelled: cancelled,
+  );
 
   Future<ComicSummary?> _summary(
     Directory directory, {
     List<Chapter>? chapters,
+    bool verifyPages = false,
+    void Function(String id, int missing)? onIncomplete,
+    bool Function()? cancelled,
   }) async {
     final data = await _read(File(path.join(directory.path, 'catalogue.json')));
     final book = CachedBook.fromMap(data);
@@ -137,8 +151,20 @@ class ComicDownloadStore {
       if (child is! Directory) continue;
       final chapter = ids[path.basename(child.path)];
       if (chapter == null) continue;
-      final pages = await ComicPageFiles.open(child);
-      if (pages.completeFor(chapter.version)) completed.add(chapter.itemId);
+      if (cancelled?.call() == true) return null;
+      final pages = await ComicPageFiles.open(
+        child,
+        verifyPages: verifyPages,
+        cancelled: cancelled,
+      );
+      if (pages.completeFor(chapter.version)) {
+        completed.add(chapter.itemId);
+      } else if (pages._pageCount > 0 && pages._compatible(chapter.version)) {
+        onIncomplete?.call(
+          chapter.itemId,
+          pages._pageCount - pages.completedPages,
+        );
+      }
       bytes += pages.bytes;
     }
     if (bytes == 0) return null;
@@ -150,14 +176,22 @@ class ComicDownloadStore {
     );
   }
 
-  Future<ComicPageFiles> chapter(MediaItem item, String chapterId) async =>
-      ComicPageFiles.open(
-        Directory(path.join((await _book(item)).path, _digest(chapterId))),
-      );
+  Future<ComicPageFiles> chapter(
+    MediaItem item,
+    String chapterId, {
+    bool verifyPages = false,
+    bool Function()? cancelled,
+  }) async => ComicPageFiles.open(
+    Directory(path.join((await _book(item)).path, _digest(chapterId))),
+    verifyPages: verifyPages,
+    cancelled: cancelled,
+  );
 
   Future<void> remove(MediaItem? item) async {
     final directory = item == null ? await _root() : await _book(item);
-    if (await directory.exists()) await directory.delete(recursive: true);
+    await ComicPageFiles._serializeManifest(() async {
+      if (await directory.exists()) await directory.delete(recursive: true);
+    });
   }
 }
 
@@ -173,25 +207,44 @@ class ComicPageFiles {
   int _pageCount;
   String _version;
   List<int> _lengths;
+  List<String?> _digests = const [];
+  int get completedPages => _lengths.where((size) => size > 0).length;
   int bytes = 0;
 
   bool get complete =>
       _pageCount > 0 && _lengths.length == _pageCount && !_lengths.contains(0);
   // Older catalogues and manifests did not always supply a version.
-  bool completeFor(String version) =>
-      complete && (version.isEmpty || _version.isEmpty || version == _version);
+  bool _compatible(String version) =>
+      version.isEmpty || _version.isEmpty || version == _version;
+  bool completeFor(String version) => complete && _compatible(version);
 
   bool has(int index) =>
       index >= 0 && index < _pageCount && _lengths[index] > 0;
   File get _manifest => File(path.join(directory.path, 'pages.json'));
   File _file(int index) => File(path.join(directory.path, '$index.img'));
 
-  static Future<ComicPageFiles> open(Directory directory) async {
+  static Future<ComicPageFiles> open(
+    Directory directory, {
+    bool verifyPages = false,
+    bool Function()? cancelled,
+  }) async {
     final result = ComicPageFiles._(directory, 0, '', const []);
     final data = await ComicDownloadStore._read(result._manifest);
     final rawCount = data?['pageCount'];
     final rawLengths = data?['lengths'];
-    if (rawCount is! int || rawLengths is! List || rawCount < 0) return result;
+    if (rawCount is! int ||
+        rawLengths is! List ||
+        rawCount < 0 ||
+        rawCount != rawLengths.length) {
+      return result;
+    }
+    final hashes = data?['sha256'];
+    result._digests = List.generate(
+      rawCount,
+      (i) => hashes is List && i < hashes.length && hashes[i] is String
+          ? hashes[i] as String
+          : null,
+    );
     result._pageCount = rawCount;
     result._version = data?['chapterVersion']?.toString() ?? '';
     result._lengths = [
@@ -202,19 +255,59 @@ class ComicPageFiles {
             ? rawLengths[index] as int
             : 0,
     ];
+    var damaged = false;
     for (var index = 0; index < rawCount; index++) {
       try {
-        final stat = await result._file(index).stat();
+        if (cancelled?.call() == true) {
+          return ComicPageFiles._(directory, 0, '', const []);
+        }
+        final file = result._file(index);
+        final stat = await file.stat();
         if (stat.type == FileSystemEntityType.file) result.bytes += stat.size;
         if (stat.type != FileSystemEntityType.file ||
-            stat.size != result._lengths[index]) {
+            stat.size != result._lengths[index] ||
+            stat.size > ChapterOfflineImages.maxImageBytes) {
+          result._lengths[index] = 0;
+        } else if (verifyPages &&
+            stat.size > 0 &&
+            !await result._valid(file, index)) {
+          damaged = true;
           result._lengths[index] = 0;
         }
       } on FileSystemException {
         result._lengths[index] = 0;
       }
     }
+    if (damaged) {
+      // Persist invalidation so ordinary length-only scans cannot revive a
+      // corrupt page. A concurrent repair or deletion supersedes this scan.
+      await _serializeManifest(() async {
+        final current = await ComicDownloadStore._read(result._manifest);
+        if (cancelled?.call() == true ||
+            current == null ||
+            jsonEncode(current) != jsonEncode(data)) {
+          return;
+        }
+        await result._writeManifest();
+      });
+    }
     return result;
+  }
+
+  // Only explicit checks and resumed downloads read the page contents.
+  // Older offline books have lengths only. Verify their first frame instead.
+  Future<bool> _valid(File file, int index) async {
+    try {
+      final expected = _digests[index];
+      if (expected != null) {
+        return (await sha256.bind(file.openRead()).single).toString() ==
+            expected;
+      }
+      await verifyChapterIllustration(await file.readAsBytes());
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   List<ComicImage> get images => complete
@@ -229,7 +322,11 @@ class ComicPageFiles {
     await directory.create(recursive: true);
     if (count == _pageCount &&
         _lengths.length == count &&
-        chapterVersion == _version) {
+        _compatible(chapterVersion)) {
+      if (_version.isEmpty && chapterVersion.isNotEmpty) {
+        _version = chapterVersion;
+        await _save();
+      }
       return;
     }
     for (var index = count; index < _pageCount; index++) {
@@ -239,6 +336,7 @@ class ComicPageFiles {
     _pageCount = count;
     _version = chapterVersion;
     _lengths = List.filled(count, 0);
+    _digests = List.filled(count, null);
     await _save();
   }
 
@@ -259,6 +357,7 @@ class ComicPageFiles {
       await temporary.rename(target.path);
     }
     _lengths[index] = data.length;
+    _digests[index] = sha256.convert(data).toString();
     bytes = 0;
     for (final length in _lengths) {
       bytes += length;
@@ -266,9 +365,19 @@ class ComicPageFiles {
     await _save();
   }
 
-  Future<void> _save() => ComicDownloadStore._write(_manifest, {
+  static Future<void> _writes = Future.value();
+  static Future<void> _serializeManifest(Future<void> Function() action) {
+    final next = _writes.then((_) => action());
+    _writes = next.then<void>((_) {}, onError: (Object _) {});
+    return next;
+  }
+
+  Future<void> _save() => _serializeManifest(_writeManifest);
+  Future<void> _writeManifest() => ComicDownloadStore._write(_manifest, {
+    'revision': DateTime.now().microsecondsSinceEpoch,
     'pageCount': _pageCount,
     'chapterVersion': _version,
     'lengths': _lengths,
+    'sha256': _digests,
   });
 }

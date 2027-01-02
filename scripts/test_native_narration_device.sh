@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the native service gate on an already connected device/emulator.
+# Run the native service and comic region gates on an already connected device/emulator.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 evidence_dir="$PWD/build/native-narration-device"
@@ -16,5 +16,5 @@ cleanup() {
 trap cleanup EXIT
 cd android
 ./gradlew :app:connectedDebugAndroidTest -Ptarget-platform=android-x64 \
-  -Pandroid.testInstrumentationRunnerArguments.class=com.fqapp.fqapp.NativeNarrationServiceTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.fqapp.fqapp.NativeNarrationServiceTest,com.fqapp.fqapp.ComicRegionPluginTest \
   --no-daemon --max-workers=2

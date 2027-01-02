@@ -52,6 +52,26 @@ void main() {
     PaintingBinding.instance.imageCache.clearLiveImages();
   });
 
+  testWidgets('底栏章节捷径打开目录并保留当前阅读位置', (t) async {
+    await t.pumpWidget(
+      _app(store: _ComicStore(), provider: _providerFor(portrait)),
+    );
+    await t.pumpAndSettle();
+    _scroll(t).jumpTo(240);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('comic-chapter-shortcut')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('目录 · 共'), findsOneWidget);
+    expect(
+      Navigator.of(t.element(find.byType(ComicReaderPage))).canPop(),
+      isTrue,
+    );
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(_scroll(t).offset, closeTo(240, 1));
+    await _leave(t);
+  });
+
   testWidgets('条漫双页往返旋转保留长图内的进度', (t) async {
     SharedPreferences.setMockInitialValues({'comic_reader_auto_spread': true});
     void rotate(double width, double height) {
@@ -271,6 +291,117 @@ void main() {
     expect(_pageView(t).childrenDelegate.estimatedChildCount, 9);
     await _leave(t);
   });
+  test('自动双页为横图留整页，横图前后及不同章节不配对', () {
+    final map = ComicSpreads([5, 3, 2], isWide: const {1, 2, 7}.contains);
+    expect(List.generate(10, map.turnOf), [0, 1, 2, 3, 3, 4, 4, 5, 6, 6]);
+    expect(map[0], (first: 0, second: null));
+    expect(map[1], (first: 1, second: null));
+    expect(map[2], (first: 2, second: null));
+    expect(map[3], (first: 3, second: 4));
+    expect(map[5], (first: 7, second: null));
+  });
+
+  testWidgets('无尺寸第二页解码为横图后独占整屏，保留恢复页及跨章顺序', (t) async {
+    SharedPreferences.setMockInitialValues({
+      'comic_reader_auto_spread': true,
+      'comic_reader_default_reading_mode': 'pageRightToLeft',
+    });
+    final store = _ComicStore()
+      ..records['manga:comic-test'] = _saved(position: 1);
+    final wide = _providerFor(landscape);
+    final narrow = _providerFor(portrait);
+    await t.pumpWidget(
+      _app(
+        store: store,
+        chapters: _chapters.take(2).toList(),
+        loader: (chapter) async =>
+            _images(chapter, count: 2, dimensions: false),
+        provider: (image) =>
+            image.url.endsWith('chapter-1/1.png') ? wide(image) : narrow(image),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(_pageView(t).controller!.page, 1);
+    expect(
+      t.getSize(find.byKey(const ValueKey('comic-image-1-1'))).width,
+      t.getSize(find.byType(PageView)).width,
+    );
+    expect(store.records['manga:comic-test']!['position'], 1);
+    _pageView(t).controller!.jumpToPage(2);
+    await t.pumpAndSettle();
+    expect(find.text('第二章'), findsOneWidget);
+    expect(store.records['manga:comic-test']!['chapterId'], 'chapter-2');
+    expect(store.records['manga:comic-test']!['position'], 0);
+    await _leave(t);
+  });
+
+  testWidgets('翻到最后一组时即使达到 95% 也不把缺失的末页标为已读完', (t) async {
+    SharedPreferences.setMockInitialValues({
+      'comic_reader_auto_spread': true,
+      'comic_reader_default_reading_mode': 'pageLeftToRight',
+    });
+    final store = _ComicStore()
+      ..records['manga:comic-test'] = _saved(position: 38);
+    final pending = Completer<ui.Image>();
+    final last = _TestImageProvider(pending.future);
+    final narrow = _providerFor(portrait);
+    await t.pumpWidget(
+      _app(
+        store: store,
+        chapters: [_chapters.first],
+        loader: (chapter) async => _images(chapter, count: 40),
+        provider: (image) =>
+            image.url.endsWith('/39.png') ? last : narrow(image),
+      ),
+    );
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    expect(store.records['manga:comic-test']!['progress'], .95);
+    expect(store.records['manga:comic-test']!['completed'], isNot(true));
+    pending.complete(portrait);
+    await t.pumpAndSettle();
+    await _leave(t);
+    expect(store.records['manga:comic-test']!['completed'], true);
+  });
+
+  testWidgets('关闭独立配置同时结束双页和连续拼接时保留条漫页内位置', (t) async {
+    SharedPreferences.setMockInitialValues({
+      'comic_reader_continuous': false,
+      'comic_reader_profile.v1.comic-test': jsonEncode({
+        'enabled': true,
+        'values': {
+          'comic_reader_auto_spread': true,
+          'comic_reader_continuous': true,
+        },
+      }),
+    });
+    final store = _ComicStore()
+      ..records['manga:comic-test'] = _saved(position: 1.5);
+    await t.pumpWidget(
+      _app(
+        store: store,
+        chapters: _chapters.take(2).toList(),
+        loader: (chapter) async => _images(chapter, count: 2),
+        provider: _providerFor(portrait),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(_pageView(t).childrenDelegate.estimatedChildCount, 2);
+    await t.tap(find.byTooltip('阅读设置'));
+    await t.pumpAndSettle();
+    final profile = find.byKey(const ValueKey('comic-book-profile'));
+    await t.ensureVisible(profile);
+    await t.pumpAndSettle();
+    await t.tap(profile);
+    await t.pumpAndSettle();
+    Navigator.of(t.element(profile)).pop();
+    await t.pumpAndSettle();
+    expect(_scroll(t).offset, closeTo(2400, 1));
+    await _leave(t);
+    expect(store.records['manga:comic-test']!['position'], closeTo(1.5, .001));
+  });
+
   test('双页不跨章节配对，保留重复页与奇数末页', () {
     final pairs = ComicSpreads([3, 2, 1]);
     expect(pairs.length, 4);

@@ -1,5 +1,6 @@
 import '../widgets/tablet_layout.dart';
 import '../widgets/comic/comic_decode_pool.dart';
+import '../services/comic_preferences.dart';
 import '../services/app_log.dart';
 import '../services/desktop_platform.dart';
 import '../services/plugin_media.dart';
@@ -118,6 +119,11 @@ class _ComicReaderPageState extends State<ComicReaderPage>
   static const _statusKey = 'comic_reader_status';
   static const _paperKey = 'comic_reader_paper';
   static const _dualKey = 'comic_reader_auto_spread';
+  static const _smartKey = 'comic_reader_smart_spreads';
+  static const _trimKey = 'comic_reader_trim';
+  bool _trimBorders = false;
+  final _trimScale = Expando<double>();
+  ComicPreferences? _display;
   static const _qualityKey = 'comic_reader_quality';
   static const _continuousKey = 'comic_reader_continuous';
   static const _preloadKey = 'comic_reader_preload';
@@ -135,9 +141,13 @@ class _ComicReaderPageState extends State<ComicReaderPage>
   int _quality = 100;
   final _ahead = <int, _ComicFlight>{};
   bool _dualActive = false;
+  bool _smartSpreads = true;
   ComicSpreads? _spreads;
   ComicSpreads? get _turns => _dualActive && _images.isNotEmpty
-      ? _spreads ??= ComicSpreads(_spans.map((s) => s.length))
+      ? _spreads ??= ComicSpreads(
+          _spans.map((s) => s.length),
+          isWide: _smartSpreads ? (page) => _ratios[page] > 1 : null,
+        )
       : null;
   bool _focus = false;
   bool _menuVisible = false;

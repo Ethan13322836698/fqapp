@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 
+import 'comic_region_bytes.dart';
+
 /// Map a clipped, transformed tile back to normalized source coordinates.
 /// Include a small margin to keep the last sharp rows visible during a pan.
 ({Rect source, Rect target})? comicRegion(Size box, Size image, Rect viewport) {
@@ -29,7 +31,8 @@ import 'package:flutter/services.dart';
 
 /// One transient detail layer. The base frame remains visible while decoding.
 class ComicRegionProvider extends ImageProvider<ComicRegionProvider> {
-  const ComicRegionProvider(this.path, this.source);
+  const ComicRegionProvider(this.path, this.source, {this.online});
+  final ComicRegionBytes? online;
   final String path;
   final Rect source;
   static const _channel = MethodChannel('fqapp/comic-region');
@@ -45,8 +48,14 @@ class ComicRegionProvider extends ImageProvider<ComicRegionProvider> {
   ) => MultiFrameImageStreamCompleter(codec: _load(decode), scale: 1);
 
   Future<ui.Codec> _load(ImageDecoderCallback decode) async {
+    // Hold no byte array in the provider key. An evicted entry triggers the
+    // normal fit-to-size fallback, never a second request from the bridge.
+    final bytes = online?.read(path);
+    if (online != null && bytes == null) {
+      throw const FormatException('Region source expired');
+    }
     final data = await _channel.invokeMethod<Uint8List>('decode', {
-      'path': path,
+      if (bytes == null) 'path': path else 'bytes': bytes,
       'rect': [source.left, source.top, source.right, source.bottom],
     });
     if (data == null || data.isEmpty) {
@@ -58,8 +67,9 @@ class ComicRegionProvider extends ImageProvider<ComicRegionProvider> {
   @override
   bool operator ==(Object other) =>
       other is ComicRegionProvider &&
+      other.online == online &&
       other.path == path &&
       other.source == source;
   @override
-  int get hashCode => Object.hash(path, source);
+  int get hashCode => Object.hash(online, path, source);
 }

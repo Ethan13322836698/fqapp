@@ -8,6 +8,7 @@ import 'package:fqapp/services/api_client.dart';
 import 'package:fqapp/services/comic_download_store.dart';
 import 'package:fqapp/services/comic_downloads.dart';
 import 'package:fqapp/services/download_manager.dart';
+import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
@@ -416,5 +417,153 @@ void main() {
 
     expect(engine.value, isEmpty);
     expect(await store.summary(item), isNull);
+  });
+  test(
+    'integrity check repairs only a same-length damaged middle page',
+    () async {
+      final chapter = Chapter(itemId: 'damaged', title: '第一话', volumeName: '');
+      final requests = <String>[];
+      final engine = ComicDownloads(
+        store: store,
+        imageLoader: (_, _, _) async => [
+          for (var i = 0; i < 3; i++) ComicImage(url: 'https://images.test/$i'),
+        ],
+        clientFactory: () => MockClient((request) async {
+          requests.add(request.url.path);
+          return MockClient.pngResponse(request: request);
+        }),
+      );
+      await engine.enqueue(item, [chapter]);
+      await waitFor(
+        () => engine.value.single.status == ComicDownloadStatus.completed,
+      );
+      final pages = await store.chapter(item, chapter.itemId);
+      final file = File(pages.images[1].localPath!);
+      final data = await file.readAsBytes();
+      data[0] ^= 1;
+      await file.writeAsBytes(data);
+      final missing = <String, int>{};
+      final newer = Chapter(
+        itemId: 'damaged',
+        title: '第一话',
+        volumeName: '',
+        version: '2',
+      );
+      final summary = await store.summary(
+        item,
+        chapters: [newer],
+        verifyPages: true,
+        onIncomplete: (id, n) => missing[id] = n,
+      );
+      expect(missing, {'damaged': 1});
+      expect(summary?.completed, isEmpty);
+      expect((await store.chapter(item, chapter.itemId)).complete, isFalse);
+      expect(
+        (await store.summary(item, chapters: [newer]))?.completed,
+        isEmpty,
+      );
+      await engine.enqueue(item, [newer]);
+      await waitFor(
+        () =>
+            requests.length >= 4 &&
+            engine.value.single.status == ComicDownloadStatus.completed,
+      );
+      expect(requests, ['/0', '/1', '/2', '/1']);
+      expect(
+        (await store.chapter(item, chapter.itemId, verifyPages: true)).complete,
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'stale signed page refreshes once and transient retry keeps fresh headers',
+    () async {
+      final chapter = Chapter(itemId: 'expires', title: '第一话', volumeName: '');
+      var manifests = 0;
+      final requests = <String>[];
+      final engine = ComicDownloads(
+        store: store,
+        imageLoader: (_, _, _) async {
+          manifests++;
+          return [
+            for (var i = 0; i < 3; i++)
+              ComicImage(
+                url: 'https://images.test/$manifests/$i',
+                headers: {'x-version': '$manifests'},
+              ),
+          ];
+        },
+        clientFactory: () => MockClient((request) async {
+          requests.add(request.url.path);
+          expect(request.headers['x-version'], request.url.pathSegments.first);
+          if (requests.length == 2) return http.Response('', 403);
+          if (requests.length == 4) return http.Response('', 503);
+          return MockClient.pngResponse(request: request);
+        }),
+      );
+      await engine.enqueue(item, [chapter]);
+      await waitFor(
+        () => engine.value.single.status == ComicDownloadStatus.completed,
+      );
+      expect(manifests, 2);
+      expect(requests, ['/1/0', '/1/1', '/2/1', '/2/2', '/2/2']);
+    },
+  );
+
+  test(
+    'never retries throttled images or merges a changed page count',
+    () async {
+      for (final code in [429, 410]) {
+        final chapter = Chapter(
+          itemId: 'status-$code',
+          title: '第一话',
+          volumeName: '',
+        );
+        var manifests = 0;
+        var requests = 0;
+        final engine = ComicDownloads(
+          store: store,
+          imageLoader: (_, _, _) async {
+            manifests++;
+            return [
+              for (var i = 0; i < manifests; i++)
+                ComicImage(url: 'https://images.test/$i'),
+            ];
+          },
+          clientFactory: () => MockClient((request) async {
+            requests++;
+            return http.Response('', code);
+          }),
+        );
+        await engine.enqueue(item, [chapter]);
+        await waitFor(
+          () => engine.value.single.status == ComicDownloadStatus.failed,
+        );
+        expect(manifests, code == 429 ? 1 : 2);
+        expect(requests, 1);
+        expect((await store.chapter(item, chapter.itemId)).complete, isFalse);
+      }
+    },
+  );
+
+  test('retry of a failed stale revision loads the current version', () async {
+    Chapter version(String v) =>
+        Chapter(itemId: 'changed', title: '第一话', volumeName: '', version: v);
+    final engine = downloads(
+      imageLoader: (_, chapter, _) async {
+        if (chapter.version == 'old') throw StateError('old');
+        return const [ComicImage(url: 'https://images.test/new')];
+      },
+    );
+    await engine.enqueue(item, [version('old')]);
+    await waitFor(
+      () => engine.value.single.status == ComicDownloadStatus.failed,
+    );
+    engine.resume(item, version('new'));
+    await waitFor(
+      () => engine.value.single.status == ComicDownloadStatus.completed,
+    );
+    expect((await store.chapter(item, 'changed')).completeFor('new'), isTrue);
   });
 }

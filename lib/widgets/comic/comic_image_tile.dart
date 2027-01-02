@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
@@ -44,24 +45,53 @@ ImageProvider<Object> comicPreviewProvider(
   bool? useHeifBridge,
 }) => _comicProvider(image, 240, 320, useHeifBridge);
 
+@visibleForTesting
+String comicRequestKey(ComicImage image) {
+  final keys = image.headers.keys.toList()..sort();
+  final key = jsonEncode([
+    image.url,
+    for (final k in keys) [k, image.headers[k]],
+  ]);
+  return 'comic:${sha256.convert(utf8.encode(key))}';
+}
+
+Future<Uint8List> _fetchComicPage(ComicImage image) async {
+  final client = http.Client();
+  try {
+    return await downloadChapterIllustration(
+      client,
+      image.url,
+      headers: image.headers,
+    );
+  } on IllustrationHttpFailure catch (error) {
+    throw NetworkImageLoadException(
+      statusCode: error.statusCode,
+      uri: Uri(scheme: 'comic', path: 'page'),
+    );
+  } finally {
+    client.close();
+  }
+}
+
 ImageProvider<Object> _comicProvider(
   ComicImage image,
   int width,
   int height,
-  bool? useHeifBridge,
-) {
+  bool? useHeifBridge, {
+  ComicDecodePool? onlinePool,
+  int chapter = 0,
+  String? onlineKey,
+}) {
   final path = image.localPath;
-  if (useHeifBridge ?? Platform.isWindows) {
+  final bridge = useHeifBridge ?? Platform.isWindows;
+  if (bridge || onlinePool != null) {
     // Offline pages and loopback URLs can be extensionless. Sniff the bytes
     // just as download verification does. Never use the poster disk cache,
     // nor expose a capability in the provider's debug label.
-    final keys = image.headers.keys.toList()..sort();
-    final key = jsonEncode([
-      image.url,
-      for (final k in keys) [k, image.headers[k]],
-    ]);
+    final key = onlineKey ?? comicRequestKey(image);
     return HeifIllustrationProvider(
-      'comic:${sha256.convert(utf8.encode(key))}',
+      key,
+      allowHeifBridge: bridge,
       maxWidth: width,
       maxHeight: height,
       loader: (_) async {
@@ -72,21 +102,12 @@ ImageProvider<Object> _comicProvider(
           }
           return file.readAsBytes();
         }
-        final client = http.Client();
-        try {
-          return await downloadChapterIllustration(
-            client,
-            image.url,
-            headers: image.headers,
-          );
-        } on IllustrationHttpFailure catch (error) {
-          throw NetworkImageLoadException(
-            statusCode: error.statusCode,
-            uri: Uri(scheme: 'comic', path: 'page'),
-          );
-        } finally {
-          client.close();
-        }
+        if (onlinePool == null) return _fetchComicPage(image);
+        return onlinePool.regionBytes.load(
+          key,
+          chapter,
+          () => _fetchComicPage(image),
+        );
       },
     );
   }
@@ -153,6 +174,13 @@ class _ComicImageTileState extends State<ComicImageTile> {
   bool _decoded = false;
   bool _longPage = false, _regionFailed = false;
   late ComicImage _source = widget.image;
+  String? _digest;
+  String? get _onlineKey {
+    if (!Platform.isAndroid || _source.localPath != null || !_managed) {
+      return null;
+    }
+    return _digest ??= comicRequestKey(_source);
+  }
 
   @override
   void initState() {
@@ -175,6 +203,7 @@ class _ComicImageTileState extends State<ComicImageTile> {
         oldWidget.pool != widget.pool;
     if (oldWidget.image != widget.image && _source != widget.image) {
       _source = widget.image;
+      _digest = null;
       // The viewport keys each page by generation and index. A manifest
       // refresh updates future loads without blanking a decoded frame.
       if (_decoded && widget.refresh != null && !factoryChanged) return;
@@ -276,7 +305,12 @@ class _ComicImageTileState extends State<ComicImageTile> {
       return;
     }
     setState(() {
-      if (fresh != null) _source = fresh;
+      final oldKey = _onlineKey;
+      if (oldKey != null) widget.pool?.regionBytes.discard(oldKey);
+      if (fresh != null) {
+        _source = fresh;
+        _digest = null;
+      }
       _resolve();
     });
   }
@@ -313,6 +347,7 @@ class _ComicImageTileState extends State<ComicImageTile> {
     final high = widget.fullDetail || (zoomed && _visibleDetail);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final ink = einkModeNotifier.value;
+    final onlineKey = _onlineKey;
     final region =
         high &&
         !widget.fullDetail &&
@@ -320,7 +355,9 @@ class _ComicImageTileState extends State<ComicImageTile> {
         Platform.isAndroid &&
         _longPage &&
         !_regionFailed &&
-        _source.localPath != null;
+        (_source.localPath != null ||
+            (onlineKey != null &&
+                widget.pool!.regionBytes.read(onlineKey) != null));
     return LayoutBuilder(
       builder: (context, box) {
         final target = comicDecodeSize(
@@ -335,12 +372,16 @@ class _ComicImageTileState extends State<ComicImageTile> {
           target.width,
           target.height,
           null,
+          onlineKey: onlineKey,
+          onlinePool: onlineKey == null ? null : widget.pool,
+          chapter: widget.chapter,
         );
         return ComicFrame(
           key: ValueKey((_attempt, ink)),
           pool: widget.pool!,
           chapter: widget.chapter,
-          regionPath: region ? _source.localPath : null,
+          regionPath: region ? (_source.localPath ?? onlineKey) : null,
+          onlineRegion: region && onlineKey != null,
           regionFailed: () {
             if (mounted) setState(() => _regionFailed = true);
           },

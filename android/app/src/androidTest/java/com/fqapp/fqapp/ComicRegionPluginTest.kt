@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -24,6 +25,12 @@ class ComicRegionPluginTest {
             val plugin = ComicRegionPlugin()
             val bounds = listOf(0.0, 0.875, 1.0, 1.0)
             val data = requireNotNull(plugin.decode(file, bounds))
+            val bytes = file.readBytes()
+            assertArrayEquals(data, plugin.decode(bytes, bounds))
+            assertNull(plugin.decode(bytes, listOf(0.0, Double.NaN, 1.0, 1.0)))
+            assertNull(plugin.decode(bytes, listOf(0.1, 0.2, 1.1, 0.4)))
+            assertNull(plugin.decode(byteArrayOf(1, 2, 3), bounds))
+            assertNull(plugin.decode(bytes.copyOf(4_194_305), bounds))
             val tile = requireNotNull(BitmapFactory.decodeByteArray(data, 0, data.size))
             try {
                 assertEquals(128, tile.width)
