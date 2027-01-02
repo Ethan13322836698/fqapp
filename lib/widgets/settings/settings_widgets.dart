@@ -1,6 +1,8 @@
 import '../tablet_layout.dart';
 import '../theme_backdrop.dart';
 import '../../services/app_style_tokens.dart';
+import 'package:flutter_miuix/miuix.dart'
+    show MiuixSquircleBorder, MiuixSwitch, MiuixTheme, MiuixThemeData;
 import 'package:material_3_expressive/material_3_expressive.dart'
     show M3ESwitch;
 import 'package:material_ui/material_ui.dart';
@@ -48,6 +50,24 @@ class SettingsGroupLabel extends StatelessWidget {
             height: 17 / 12.5,
             fontWeight: FontWeight.w600,
             color: p.muted,
+          ),
+        ),
+      );
+    }
+    final miuix = p.useMiuixLayout(context);
+    if (miuix) {
+      final mc = MiuixThemeData.of(
+        p.dark ? Brightness.dark : Brightness.light,
+      ).colors;
+      return Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(16, first ? 6 : 16, 16, 8),
+        child: Text(
+          title,
+          style: TextStyle(
+            fontSize: 14,
+            height: 1.3,
+            fontWeight: FontWeight.w600,
+            color: mc.onBackgroundVariant,
           ),
         ),
       );
@@ -100,12 +120,13 @@ AppBar settingsAppBar(
 }) {
   final palette = HomePalette.of(context);
   final spliced = SettingsPresentation.splicedOf(context);
+  final miuix = palette.useMiuixLayout(context);
   return AppBar(
     backgroundColor: _settingsCanvas(context, palette),
     surfaceTintColor: Colors.transparent,
     elevation: 0,
     scrolledUnderElevation: 0,
-    centerTitle: !spliced && !palette.isExpressive,
+    centerTitle: !spliced && !palette.isExpressive && !miuix,
     toolbarHeight: spliced ? 52 : null,
     titleSpacing: spliced && showBack ? 2 : null,
     leadingWidth: 56,
@@ -129,6 +150,12 @@ AppBar settingsAppBar(
       style: spliced
           ? TextStyle(
               fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: palette.ink,
+            )
+          : miuix
+          ? TextStyle(
+              fontSize: 20,
               fontWeight: FontWeight.w600,
               color: palette.ink,
             )
@@ -283,6 +310,8 @@ class SurfacePanel extends StatelessWidget {
                   ? 4.0
                   : palette.isExpressive && !palette.eink
                   ? 24.0
+                  : palette.isMiuix && !palette.eink
+                  ? 16.0
                   : SettingsGroupCard.radius);
   }
 
@@ -291,29 +320,37 @@ class SurfacePanel extends StatelessWidget {
     final palette = HomePalette.of(context);
     final expressive = palette.isExpressive && !palette.eink;
     final minimal = palette.useMinimalLayout(context) && !palette.oled;
+    final miuix = palette.useMiuixLayout(context) && !palette.oled;
     final effectiveRadius = radiusOf(context, radius);
     final body = Padding(padding: padding, child: child);
     if (!ink) {
       return DecoratedBox(
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(effectiveRadius),
-          border: expressive || minimal
-              ? null
-              : Border.all(color: palette.line, width: 0.6),
-        ),
+        decoration: miuix
+            ? ShapeDecoration(
+                color: palette.surface,
+                shape: MiuixSquircleBorder(cornerRadius: effectiveRadius),
+              )
+            : BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(effectiveRadius),
+                border: expressive || minimal
+                    ? null
+                    : Border.all(color: palette.line, width: 0.6),
+              ),
         child: body,
       );
     }
     return Material(
       color: palette.surface,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(effectiveRadius),
-        side: expressive || minimal
-            ? BorderSide.none
-            : BorderSide(color: palette.line, width: 0.6),
-      ),
+      shape: miuix
+          ? MiuixSquircleBorder(cornerRadius: effectiveRadius)
+          : RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(effectiveRadius),
+              side: expressive || minimal
+                  ? BorderSide.none
+                  : BorderSide(color: palette.line, width: 0.6),
+            ),
       child: body,
     );
   }
@@ -393,7 +430,9 @@ class SettingsGroupCard extends StatelessWidget {
     }
     final flatIcons =
         palette.isMinimal ||
+        palette.isMiuix ||
         (palette.isArchive && AppUiScope.isAvailable(context));
+    final drawDividers = showDividers && !palette.useMiuixLayout(context);
     final effectiveIndent = indent ?? (flatIcons ? 48.0 : dividerIndent);
     return SurfacePanel(
       ink: true,
@@ -401,7 +440,7 @@ class SettingsGroupCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < children.length; i++) ...[
-            if (i > 0 && showDividers)
+            if (i > 0 && drawDividers)
               Divider(height: 1, indent: effectiveIndent, color: palette.line),
             children[i],
           ],
@@ -553,7 +592,12 @@ class SettingsRow extends StatelessWidget {
     final spliced = SettingsPresentation.splicedOf(context);
     final minimal = palette.isMinimal;
     final flatArchive = palette.isArchive && AppUiScope.isAvailable(context);
-    final flatStyle = spliced || minimal || flatArchive || palette.isExpressive;
+    final flatStyle =
+        spliced ||
+        minimal ||
+        flatArchive ||
+        palette.isExpressive ||
+        palette.isMiuix;
     final trailing = _buildTrailing(context, palette, polished);
     final content = ConstrainedBox(
       constraints: BoxConstraints(
@@ -849,6 +893,20 @@ class _SettingsSwitchState extends State<SettingsSwitch> {
           unselectedIcon: onChanged == null
               ? null
               : const Icon(Icons.close_rounded),
+        ),
+      );
+    }
+    if (palette.useMiuixLayout(context)) {
+      return Semantics(
+        label: semanticLabel,
+        child: MiuixTheme(
+          data: MiuixThemeData.of(Theme.of(context).brightness),
+          child: MiuixSwitch(
+            key: switchKey,
+            value: value,
+            enabled: onChanged != null,
+            onChanged: onChanged,
+          ),
         ),
       );
     }

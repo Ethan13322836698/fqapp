@@ -374,8 +374,13 @@ class ThemeBackup {
     'minimal',
     'study',
     'expressive',
+    'miuix',
   };
+  static const _v2Styles = {'expressive', 'miuix'};
   static const _colorKeys = ['accent', 'background', 'card', 'text', 'muted'];
+
+  static bool isV2Style(Object? style) =>
+      style is String && _v2Styles.contains(style);
 
   final String? themeMode;
   final bool? einkMode;
@@ -397,15 +402,19 @@ class ThemeBackup {
   // v1 readers validate both style fields before importing any domain.
   // Keep the fallback in their allowlist and carry the exact style separately.
   static Map<String, dynamic> packageForV1(Map<String, dynamic> package) =>
-      package['baseStyle'] == 'expressive'
-      ? {...package, 'baseStyle': 'classic', 'baseStyleV2': 'expressive'}
+      isV2Style(package['baseStyle'])
+      ? {
+          ...package,
+          'baseStyle': 'classic',
+          'baseStyleV2': package['baseStyle'],
+        }
       : package;
 
   /// Only call on a freshly decoded, owned copy of a package.
   static void restorePackageStyle(Map<String, dynamic> package) {
-    if (package['baseStyle'] == 'classic' &&
-        package['baseStyleV2'] == 'expressive') {
-      package['baseStyle'] = 'expressive';
+    final v2 = package['baseStyleV2'];
+    if (package['baseStyle'] == 'classic' && isV2Style(v2)) {
+      package['baseStyle'] = v2;
       package.remove('baseStyleV2');
     }
   }
@@ -505,9 +514,8 @@ class ThemeBackup {
       einkMode: eink as bool?,
       oledMode: oled as bool?,
       themeTransitionEnabled: transition as bool?,
-      appThemeStyle:
-          style == 'classic' && raw['appThemeStyleV2'] == 'expressive'
-          ? 'expressive'
+      appThemeStyle: style == 'classic' && isV2Style(raw['appThemeStyleV2'])
+          ? raw['appThemeStyleV2'] as String
           : style as String?,
       selectedPackageId: selectedId as String?,
       packages: List.unmodifiable(packages),
@@ -520,9 +528,9 @@ class ThemeBackup {
     if (oledMode != null) 'oledMode': oledMode,
     if (themeTransitionEnabled != null)
       'themeTransitionEnabled': themeTransitionEnabled,
-    if (appThemeStyle == 'expressive') ...{
+    if (isV2Style(appThemeStyle)) ...{
       'appThemeStyle': 'classic',
-      'appThemeStyleV2': 'expressive',
+      'appThemeStyleV2': appThemeStyle,
     } else if (appThemeStyle != null)
       'appThemeStyle': appThemeStyle,
     if (selectedPackageId != null) 'selectedPackageId': selectedPackageId,

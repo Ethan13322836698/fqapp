@@ -260,6 +260,7 @@ class SettingsHomeList extends StatelessWidget {
       AppThemeStyle.minimal => 16.0,
       AppThemeStyle.study => 12.0,
       AppThemeStyle.expressive => 28.0,
+      AppThemeStyle.miuix => 16.0,
       AppThemeStyle.archive => 4.0,
     };
     final baseBorder = OutlineInputBorder(
@@ -317,6 +318,7 @@ class SettingsHomeList extends StatelessWidget {
       AppThemeStyle.classic => 12.0,
       AppThemeStyle.minimal => 14.0,
       AppThemeStyle.expressive => 24.0,
+      AppThemeStyle.miuix => 14.0,
       AppThemeStyle.study => 10.0,
       AppThemeStyle.archive => 4.0,
     };
@@ -774,6 +776,7 @@ class SettingsCategoryRow extends StatelessWidget {
       AppThemeStyle.classic => 10.0,
       AppThemeStyle.minimal => 12.0,
       AppThemeStyle.expressive => material && !selected ? 12.0 : 20.0,
+      AppThemeStyle.miuix => 14.0,
       AppThemeStyle.study => 10.0,
       AppThemeStyle.archive => 4.0,
     });

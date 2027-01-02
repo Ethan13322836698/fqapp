@@ -27,6 +27,8 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/services.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
+import 'package:flutter_miuix/miuix.dart'
+    show MiuixLayerBackdrop, MiuixLayerBackdropCapture;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
@@ -1167,6 +1169,8 @@ class _RootShellState extends State<RootShell> with TickerProviderStateMixin {
   // A style or system motion change can replace the transition wrapper.
   // Keep the existing page, including its scroll and playback controllers.
   final _tabContentKeys = List.generate(4, (_) => GlobalKey());
+  final _rootTabContentKey = GlobalKey();
+  MiuixLayerBackdrop? _miuixBackdrop;
 
   Widget _tabTransition({
     required int tab,
@@ -1779,6 +1783,7 @@ class _RootShellState extends State<RootShell> with TickerProviderStateMixin {
     _homeScroll.dispose();
     _dockAutoHide.dispose();
     _pageMotion.dispose();
+    _miuixBackdrop?.dispose();
     super.dispose();
   }
 
@@ -1840,6 +1845,57 @@ class _RootShellState extends State<RootShell> with TickerProviderStateMixin {
     // light / dark 两套预设都把它写成纯黑底 + 白图标，浅色页面下会在最底部
     // 留一条突兀的黑带；短剧只有视频流（推荐）背后是视频，仍用黑。
     final lightSystemIcons = dramaOnVideo || isDark;
+    final staticDock = shellDockStaticMaterial(overVideo: dramaOnVideo);
+    final showBottomDock = !tablet && !(_index == 2 && _libraryEditing);
+    final captureMiuixBackdrop =
+        palette.isMiuix &&
+        palette.custom == null &&
+        showBottomDock &&
+        !staticDock &&
+        !einkModeNotifier.value &&
+        !MediaQuery.highContrastOf(context) &&
+        PerformanceScope.of(context).blur;
+    if (captureMiuixBackdrop) {
+      _miuixBackdrop ??= MiuixLayerBackdrop();
+    }
+    Widget tabContent = ClipRect(
+      key: _rootTabContentKey,
+      child: NotificationListener<UserScrollNotification>(
+        onNotification: _onShellUserScroll,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final motion = AppMotion.enabled(context);
+            final gap = tablet ? 0.0 : layout.bottomInset;
+            return AnimatedBuilder(
+              animation: _pageMotion,
+              builder: (context, _) {
+                final turning = motion && _pageMotion.isAnimating;
+                final travel = turning ? _foldTravel : null;
+                return Stack(
+                  key: const ValueKey('root-page-stack'),
+                  fit: StackFit.expand,
+                  children: [
+                    for (var i = 0; i < 4; i++)
+                      if (_isTabMounted(i))
+                        _foldedTab(i, width, gap, travel, fadeTabs),
+                  ],
+                );
+              },
+            );
+          },
+        ),
+      ),
+    );
+    if (captureMiuixBackdrop) {
+      tabContent = MiuixLayerBackdropCapture(
+        backdrop: _miuixBackdrop!,
+        child: ColoredBox(
+          color: dramaOnVideo ? Colors.black : palette.canvas,
+          child: tabContent,
+        ),
+      );
+    }
     return Scaffold(
       extendBody: true,
       // 状态栏图标亮度挂在壳层、按选中 tab 切换：短剧页是黑底视频流（官方
@@ -1885,34 +1941,7 @@ class _RootShellState extends State<RootShell> with TickerProviderStateMixin {
               ),
             Expanded(
               key: const ValueKey('root-tab-content'),
-              child: ClipRect(
-                child: NotificationListener<UserScrollNotification>(
-                  onNotification: _onShellUserScroll,
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final width = constraints.maxWidth;
-                      final motion = AppMotion.enabled(context);
-                      final gap = tablet ? 0.0 : layout.bottomInset;
-                      return AnimatedBuilder(
-                        animation: _pageMotion,
-                        builder: (context, _) {
-                          final turning = motion && _pageMotion.isAnimating;
-                          final travel = turning ? _foldTravel : null;
-                          return Stack(
-                            key: const ValueKey('root-page-stack'),
-                            fit: StackFit.expand,
-                            children: [
-                              for (var i = 0; i < 4; i++)
-                                if (_isTabMounted(i))
-                                  _foldedTab(i, width, gap, travel, fadeTabs),
-                            ],
-                          );
-                        },
-                      );
-                    },
-                  ),
-                ),
-              ),
+              child: tabContent,
             ),
           ],
         ),
@@ -1923,7 +1952,7 @@ class _RootShellState extends State<RootShell> with TickerProviderStateMixin {
       // DockAutoHideSlide 把底栏包成“下滚收起 / 上滑露出”（PiliPlus 同参：
       // 500ms 强调三段曲线）。收起只平移不改变槽位高度（extendBody 下内容
       // 本来就画在 dock 下方），滚动位置与安全区都不因它变化。
-      bottomNavigationBar: tablet || (_index == 2 && _libraryEditing)
+      bottomNavigationBar: !showBottomDock
           ? null
           : DockAutoHideSlide(
               hide: _dockAutoHide,
@@ -1934,9 +1963,8 @@ class _RootShellState extends State<RootShell> with TickerProviderStateMixin {
                 selectedIndex: _index,
                 onSelected: _selectTab,
                 overVideo: dramaOnVideo,
-                staticMaterial: shellDockStaticMaterial(
-                  overVideo: dramaOnVideo,
-                ),
+                staticMaterial: staticDock,
+                miuixBackdrop: captureMiuixBackdrop ? _miuixBackdrop : null,
                 showDrama: showDrama,
                 layout: layout,
               ),

@@ -20,7 +20,11 @@ class HomePalette {
   Color get accentTextForStrong =>
       custom?.accent ??
       _expressive?.primary ??
-      (isStudy ? _studyAccent : accentStrong);
+      (isMiuix
+          ? _miuixAccent
+          : isStudy
+          ? _studyAccent
+          : accentStrong);
   final bool dark;
   final ThemeColors? custom;
 
@@ -36,6 +40,7 @@ class HomePalette {
   bool get isClassic => style != AppThemeStyle.archive;
   bool get isMinimal => style == AppThemeStyle.minimal;
   bool get isExpressive => style == AppThemeStyle.expressive;
+  bool get isMiuix => style == AppThemeStyle.miuix;
   // Color and geometry stay stable when brightness or motion settings change.
   bool get builtInExpressive => isExpressive && custom == null && !eink;
 
@@ -69,6 +74,9 @@ class HomePalette {
   bool useStudyLayout(BuildContext context) =>
       isStudy && custom == null && !eink && !MediaQuery.highContrastOf(context);
 
+  bool useMiuixLayout(BuildContext context) =>
+      isMiuix && custom == null && !eink && !MediaQuery.highContrastOf(context);
+
   bool get isStudy => style == AppThemeStyle.study;
   bool get isArchive => style == AppThemeStyle.archive;
 
@@ -100,6 +108,7 @@ class HomePalette {
     if (custom != null) return custom!.background;
     if (oled && dark) return Colors.black;
     if (isExpressive) return _expressive!.surfaceContainer;
+    if (isMiuix) return _miuixColors.surface;
     if (isMinimal) {
       return dark ? const Color(0xFF111113) : const Color(0xFFF2F3F5);
     }
@@ -117,6 +126,7 @@ class HomePalette {
     if (custom != null) return custom!.card;
     if (oled && dark) return const Color(0xFF0C0C0E);
     if (isExpressive) return _expressive!.surface;
+    if (isMiuix) return _miuixColors.surfaceContainer;
     if (isMinimal) return dark ? const Color(0xFF1B1B1E) : Colors.white;
     if (isStudy) {
       return dark ? const Color(0xFF202C2E) : const Color(0xFFFBF8F2);
@@ -133,6 +143,8 @@ class HomePalette {
       ? custom!.text
       : isExpressive
       ? _expressive!.onSurface
+      : isMiuix
+      ? _miuixColors.onSurface
       : isMinimal
       ? (dark ? const Color(0xFFF4F4F5) : const Color(0xFF111827))
       : isStudy
@@ -146,6 +158,8 @@ class HomePalette {
       ? custom!.muted
       : isExpressive
       ? _expressive!.onSurfaceVariant
+      : isMiuix
+      ? _miuixColors.onSurfaceVariantSummary
       : isMinimal
       ? (dark ? const Color(0xFF9A9AA2) : const Color(0xFF636A77))
       : isStudy
@@ -155,11 +169,18 @@ class HomePalette {
       : (dark ? const Color(0xFFB7B7B7) : const Color(0xFF6E6D68));
   Color get _studyAccent =>
       dark ? AppTheme.studyAccentDark : AppTheme.studyAccent;
+  dynamic get _miuixColors =>
+      AppTheme.miuixColors(dark ? Brightness.dark : Brightness.light);
+  Color get _miuixAccent =>
+      _scheme?.primary ??
+      (dark ? AppTheme.miuixAccentDark : AppTheme.miuixAccent);
   Color get accentText => eink
       ? Colors.black
       : custom?.accent ??
             _expressive?.primary ??
-            (isStudy
+            (isMiuix
+                ? _miuixAccent
+                : isStudy
                 ? _studyAccent
                 : dark
                 ? accent
@@ -168,12 +189,20 @@ class HomePalette {
       ? Colors.black
       : custom?.accent ??
             _expressive?.primary ??
-            (isStudy ? _studyAccent : accent);
+            (isMiuix
+                ? _miuixAccent
+                : isStudy
+                ? _studyAccent
+                : accent);
   Color get onAccent => eink
       ? Colors.white
       : custom?.onAccent ??
             _expressive?.onPrimary ??
-            (isStudy && dark ? canvas : Colors.white);
+            (isMiuix
+                ? _miuixColors.onPrimary
+                : isStudy && dark
+                ? canvas
+                : Colors.white);
 
   Color get soft {
     if (eink) return Colors.white;
@@ -187,6 +216,7 @@ class HomePalette {
       return isMinimal ? const Color(0xFF17171B) : const Color(0xFF141417);
     }
     if (isExpressive) return _expressive!.surfaceContainerHigh;
+    if (isMiuix) return _miuixColors.surfaceContainerHigh;
     if (isMinimal) {
       return dark ? const Color(0xFF252529) : const Color(0xFFEAECEF);
     }
@@ -206,6 +236,7 @@ class HomePalette {
       return isMinimal ? const Color(0xFF27272C) : const Color(0xFF2E2E34);
     }
     if (isExpressive) return _expressive!.outlineVariant;
+    if (isMiuix) return _miuixColors.dividerLine;
     if (isMinimal) {
       return dark ? const Color(0xFF2C2C31) : const Color(0xFFE5E7EB);
     }
@@ -234,7 +265,7 @@ class HomePalette {
       ? custom!.card
       : isExpressive
       ? _expressive!.surfaceContainerHighest
-      : isMinimal || isStudy
+      : isMinimal || isStudy || isMiuix
       ? surface
       : (dark ? const Color(0xFF2A2A2E) : const Color(0xFFFFFFFF));
 

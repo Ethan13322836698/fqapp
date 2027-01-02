@@ -2,6 +2,7 @@ import 'dart:ui' show PlatformDispatcher;
 
 import 'package:animations/animations.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter_miuix/miuix.dart' as miuix;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -152,6 +153,9 @@ class AppTheme {
   static const Color accentDark = Color(0xFFF05E47);
   static const Color studyAccent = Color(0xFF3E6A72);
   static const Color studyAccentDark = Color(0xFF7FA9B0);
+  static const Color miuixAccent = Color(0xFF3482FF);
+  static const Color miuixAccentVibrant = Color(0xFF3482FF);
+  static const Color miuixAccentDark = Color(0xFF277AF7);
 
   /// Pure black-on-white theme for e-ink (#15/#9). No tonal / seed palette,
   /// no grey scale except black-on-white, no ripple, no page transition.
@@ -401,7 +405,8 @@ class AppTheme {
         theme.extension<ThemeColors>() == null &&
             scheme.brightness == Brightness.light &&
             !tokens.isStudy &&
-            !tokens.isExpressive
+            !tokens.isExpressive &&
+            !tokens.isMiuix
         ? accentStrong
         : scheme.primary;
     final secondary = button.copyWith(
@@ -565,6 +570,158 @@ class AppTheme {
     );
   }
 
+  static miuix.MiuixColors miuixColors(Brightness brightness) =>
+      brightness == Brightness.dark
+      ? miuix.darkColorScheme()
+      : miuix.lightColorScheme();
+
+  static ThemeData _miuixTheme(Brightness brightness, bool oled) {
+    const tokens = AppStyleTokens.miuix();
+    final isDark = brightness == Brightness.dark;
+    final mc = miuixColors(brightness);
+    final primary = mc.primary;
+    final onPrimary = mc.onPrimary;
+    final canvas = oled ? Colors.black : mc.surface;
+    final surface = oled ? const Color(0xFF0C0C0E) : mc.surfaceContainer;
+    final surfaceContainerLow = oled
+        ? const Color(0xFF121215)
+        : (isDark ? const Color(0xFF1A1A1C) : const Color(0xFFFAFAFA));
+    final surfaceContainer = oled
+        ? const Color(0xFF17171A)
+        : mc.surfaceContainerHigh;
+    final surfaceContainerHigh = oled
+        ? const Color(0xFF1F1F23)
+        : mc.surfaceContainerHighest;
+    final surfaceContainerHighest = oled
+        ? const Color(0xFF27272C)
+        : (isDark ? const Color(0xFF3A3A3D) : mc.dividerLine);
+    final ink = mc.onSurface;
+    final muted = mc.onSurfaceVariantSummary;
+    final line = oled ? const Color(0xFF2E2E34) : mc.dividerLine;
+
+    final scheme = ColorScheme(
+      brightness: brightness,
+      primary: primary,
+      onPrimary: onPrimary,
+      primaryContainer: mc.tertiaryContainer,
+      onPrimaryContainer: mc.onTertiaryContainer,
+      secondary: mc.primaryVariant,
+      onSecondary: onPrimary,
+      secondaryContainer: mc.tertiaryContainer,
+      onSecondaryContainer: mc.onTertiaryContainer,
+      tertiary: isDark ? mc.sliderKeyPointForeground : mc.primary,
+      onTertiary: onPrimary,
+      tertiaryContainer: mc.tertiaryContainer,
+      onTertiaryContainer: mc.onTertiaryContainer,
+      surface: surface,
+      onSurface: ink,
+      surfaceContainerLowest: oled
+          ? Colors.black
+          : (isDark ? mc.surface : mc.background),
+      surfaceContainerLow: surfaceContainerLow,
+      surfaceContainer: surfaceContainer,
+      surfaceContainerHigh: surfaceContainerHigh,
+      surfaceContainerHighest: surfaceContainerHighest,
+      onSurfaceVariant: muted,
+      outline: mc.outline,
+      outlineVariant: oled ? const Color(0xFF3F3F47) : line,
+      error: mc.error,
+      onError: mc.onError,
+      errorContainer: mc.errorContainer,
+      onErrorContainer: mc.onErrorContainer,
+    );
+
+    return ThemeData(
+      extensions: const [tokens],
+      colorScheme: scheme,
+      useMaterial3: true,
+      scaffoldBackgroundColor: canvas,
+      canvasColor: canvas,
+      appBarTheme: AppBarTheme(
+        backgroundColor: canvas,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        elevation: 0,
+        centerTitle: false,
+        titleTextStyle: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          color: ink,
+          letterSpacing: -0.2,
+        ),
+        iconTheme: IconThemeData(size: 22, color: ink),
+      ),
+      cardTheme: CardThemeData(
+        color: surface,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: miuix.MiuixSquircleBorder(
+          cornerRadius: tokens.panelRadius,
+          side: oled ? BorderSide(color: line, width: 0.6) : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        shape: miuix.MiuixSquircleBorder(
+          cornerRadius: 24,
+          side: oled ? BorderSide(color: line, width: 0.6) : BorderSide.none,
+        ),
+        titleTextStyle: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          color: ink,
+        ),
+        contentTextStyle: TextStyle(fontSize: 14, color: muted, height: 1.45),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: surface,
+        modalBackgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        dragHandleColor: isDark
+            ? const Color(0xFF4F4F54)
+            : const Color(0xFFD0D0D0),
+        dragHandleSize: const Size(36, 4),
+      ),
+      dividerTheme: DividerThemeData(color: line, thickness: 0.5, space: 1),
+      popupMenuTheme: PopupMenuThemeData(
+        color: surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: isDark ? 0 : 4,
+        shadowColor: Colors.black.withValues(alpha: 0.08),
+        shape: miuix.MiuixSquircleBorder(
+          cornerRadius: 16,
+          side: oled || isDark
+              ? BorderSide(color: line, width: 0.6)
+              : BorderSide.none,
+        ),
+      ),
+      listTileTheme: ListTileThemeData(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        dense: false,
+        titleTextStyle: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+          color: ink,
+        ),
+        subtitleTextStyle: TextStyle(fontSize: 12.5, color: muted),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: const miuix.MiuixSquircleBorder(cornerRadius: 14),
+        backgroundColor: isDark
+            ? const Color(0xFF2C2C30)
+            : const Color(0xFF262629),
+        contentTextStyle: const TextStyle(fontSize: 13, color: Colors.white),
+        closeIconColor: Colors.white,
+      ),
+    );
+  }
+
   static ThemeData _createBaseTheme(
     Brightness brightness, {
     bool einkMode = false,
@@ -579,6 +736,7 @@ class AppTheme {
     // OLED 纯黑只在深色下成立；浅色模式忽略该开关。
     final oled = oledMode && isDark;
     if (tokens.isExpressive) return _expressiveTheme(brightness, oled);
+    if (tokens.isMiuix) return _miuixTheme(brightness, oled);
     final study = style == AppThemeStyle.study;
     // 书斋主色黛青；其余主题保持品牌橙。
     final primary = study

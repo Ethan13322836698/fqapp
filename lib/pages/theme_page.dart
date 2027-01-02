@@ -310,10 +310,10 @@ class _ThemeBody extends StatelessWidget {
         final width = constraints.maxWidth - 2 * gutter;
         final large = MediaQuery.textScalerOf(context).scale(14) > 19;
         final stackActions = large || width < 300;
-        final columns = width >= 850 && !large
-            ? 5
-            : width >= 680 && !large
-            ? 4
+        final columns = width >= 900 && !large
+            ? 6
+            : width >= 600 && !large
+            ? 3
             : width < 300 || large
             ? 1
             : 2;
@@ -375,30 +375,33 @@ class _ThemeBody extends StatelessWidget {
               start < AppThemeStyle.values.length;
               start += columns
             ) ...[
-              Row(
-                children: [
-                  for (
-                    var i = start;
-                    i < start + columns && i < AppThemeStyle.values.length;
-                    i++
-                  ) ...[
-                    if (i != start) const SizedBox(width: 12),
-                    Expanded(
-                      child: _ThemeChoice(
-                        horizontal:
-                            columns > 1 &&
-                            start == AppThemeStyle.values.length - 1,
-                        style: AppThemeStyle.values[i],
-                        selected:
-                            selectedPackage == null &&
-                            selected == AppThemeStyle.values[i],
-                        onTap: () => onSelect(AppThemeStyle.values[i]),
-                        brightness: brightness,
-                        expanded: showBuiltInPreviews,
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var slot = 0; slot < columns; slot++) ...[
+                      if (slot > 0) const SizedBox(width: 12),
+                      Expanded(
+                        child: start + slot < AppThemeStyle.values.length
+                            ? _ThemeChoice(
+                                horizontal: false,
+                                singleLine: columns > 1,
+                                style: AppThemeStyle.values[start + slot],
+                                selected:
+                                    selectedPackage == null &&
+                                    selected ==
+                                        AppThemeStyle.values[start + slot],
+                                onTap: () => onSelect(
+                                  AppThemeStyle.values[start + slot],
+                                ),
+                                brightness: brightness,
+                                expanded: showBuiltInPreviews,
+                              )
+                            : const SizedBox.shrink(),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
               const SizedBox(height: 12),
             ],
@@ -547,6 +550,7 @@ extension on AppThemeStyle {
     AppThemeStyle.minimal => '素净底色 · 分组卡片',
     AppThemeStyle.study => '宣纸暖底 · 黛青点缀',
     AppThemeStyle.expressive => '动态色彩 · 弹性形变',
+    AppThemeStyle.miuix => '澎湃极简 · 平滑圆角',
   };
 }
 
@@ -872,8 +876,10 @@ class _PackageChoice extends StatelessWidget {
 
 class _ThemeChoice extends StatelessWidget {
   final bool horizontal;
+  final bool singleLine;
   const _ThemeChoice({
     required this.horizontal,
+    this.singleLine = false,
     required this.brightness,
     required this.expanded,
     required this.style,
@@ -908,6 +914,7 @@ class _ThemeChoice extends StatelessWidget {
       AppThemeStyle.minimal => const Color(0xff8294b4),
       AppThemeStyle.study => const Color(0xff548780),
       AppThemeStyle.expressive => theme.colorScheme.primary,
+      AppThemeStyle.miuix => const Color(0xff3482ff),
     };
     final preview = ColoredBox(
       color: eink ? outer.surface : Color.lerp(outer.surface, tint, .23)!,
@@ -916,7 +923,7 @@ class _ThemeChoice extends StatelessWidget {
         child: ClipRect(
           child: Align(
             alignment: Alignment.topCenter,
-            heightFactor: expanded ? 1 : .66,
+            heightFactor: expanded ? 1 : .44,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 240),
               child: FractionallySizedBox(
@@ -959,6 +966,8 @@ class _ThemeChoice extends StatelessWidget {
               Expanded(
                 child: Text(
                   style.label,
+                  maxLines: singleLine ? 1 : null,
+                  overflow: singleLine ? TextOverflow.ellipsis : null,
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 15,
@@ -977,6 +986,8 @@ class _ThemeChoice extends StatelessWidget {
           const SizedBox(height: 3),
           Text(
             style.tagline,
+            maxLines: singleLine ? 1 : null,
+            overflow: singleLine ? TextOverflow.ellipsis : null,
             style: TextStyle(
               fontSize: 11.5,
               height: 1.4,
@@ -1050,10 +1061,222 @@ class _MiniScreen extends StatelessWidget {
           AppThemeStyle.minimal => _MinimalMini(scheme: scheme),
           AppThemeStyle.study => _StudyMini(scheme: scheme),
           AppThemeStyle.expressive => _ExpressiveMini(scheme: scheme),
+          AppThemeStyle.miuix => _MiuixMini(scheme: scheme),
         },
       ),
     ),
   );
+}
+
+/// Miuix 缩略图：浅灰画布 + 16dp 平滑白卡 + 澎湃蓝胶囊导航与开关。
+class _MiuixMini extends StatelessWidget {
+  const _MiuixMini({required this.scheme});
+
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = scheme.onSurface;
+    final muted = scheme.onSurfaceVariant;
+    final line = scheme.outlineVariant;
+    final accent = scheme.primary;
+    final pill = scheme.secondaryContainer;
+    BoxDecoration card() => BoxDecoration(
+      color: scheme.surface,
+      borderRadius: BorderRadius.circular(12),
+    );
+    return Column(
+      children: [
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(11, 11, 11, 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  height: 24,
+                  padding: const EdgeInsets.symmetric(horizontal: 9),
+                  decoration: BoxDecoration(
+                    color: scheme.surface,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.search_rounded, size: 12, color: accent),
+                      const SizedBox(width: 6),
+                      _Bar(
+                        width: 58,
+                        height: 4,
+                        color: muted.withValues(alpha: .55),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: pill,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: _Bar(width: 22, height: 4, color: accent),
+                    ),
+                    const SizedBox(width: 8),
+                    _Bar(
+                      width: 22,
+                      height: 4,
+                      color: muted.withValues(alpha: .45),
+                    ),
+                    const SizedBox(width: 10),
+                    _Bar(
+                      width: 22,
+                      height: 4,
+                      color: muted.withValues(alpha: .45),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 9),
+                Container(
+                  decoration: card(),
+                  padding: const EdgeInsets.all(9),
+                  child: Row(
+                    children: [
+                      _Cover(
+                        width: 28,
+                        height: 38,
+                        radius: 6,
+                        color: accent.withValues(alpha: .16),
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _Bar(width: 72, height: 5, color: ink),
+                            const SizedBox(height: 5),
+                            _Bar(
+                              width: 50,
+                              height: 3.5,
+                              color: muted.withValues(alpha: .5),
+                            ),
+                            const SizedBox(height: 7),
+                            Container(
+                              height: 3,
+                              decoration: BoxDecoration(
+                                color: scheme.surfaceContainer,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                              alignment: Alignment.centerLeft,
+                              child: FractionallySizedBox(
+                                widthFactor: .52,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: accent,
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 9),
+                Container(
+                  decoration: card(),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          _Bar(width: 76, height: 4.5, color: ink),
+                          const Spacer(),
+                          Container(
+                            width: 22,
+                            height: 12,
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              color: accent,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            alignment: Alignment.centerRight,
+                            child: Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: scheme.onPrimary,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 7),
+                        child: Container(height: 0.6, color: line),
+                      ),
+                      Row(
+                        children: [
+                          _Bar(
+                            width: 64,
+                            height: 4,
+                            color: muted.withValues(alpha: .6),
+                          ),
+                          const Spacer(),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 12,
+                            color: muted.withValues(alpha: .6),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Container(
+          height: 26,
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            border: Border(top: BorderSide(color: line, width: 0.5)),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: pill,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(Icons.home_rounded, size: 11, color: accent),
+              ),
+              for (final icon in [
+                Icons.movie_outlined,
+                Icons.auto_stories_outlined,
+                Icons.person_outline_rounded,
+              ])
+                Icon(icon, size: 11, color: muted.withValues(alpha: .65)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _ExpressiveMini extends StatelessWidget {

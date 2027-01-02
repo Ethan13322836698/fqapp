@@ -44,6 +44,8 @@ class HomeChip extends StatelessWidget {
     final themeLabel = Theme.of(context).textTheme.labelLarge;
     final minimal = palette.isMinimal;
     final builtInMinimal = palette.useMinimalLayout(context);
+    final builtInMiuix = palette.useMiuixLayout(context);
+    final scheme = Theme.of(context).colorScheme;
     // eink 下 palette.ink = 黑、palette.canvas = 白，下面两行自然得到
     // 黑底白字 / 白底黑字；非 eink 沿用搜索页的 soft → ink 选中。
     final inline = style != HomeChipStyle.standard;
@@ -63,6 +65,9 @@ class HomeChip extends StatelessWidget {
               palette.dark ? .24 : .08,
             )
           : palette.ink;
+    } else if (builtInMiuix) {
+      background = selected ? scheme.secondaryContainer : palette.soft;
+      foreground = selected ? palette.accentText : palette.ink;
     } else {
       background = selected
           ? palette.ink
@@ -84,14 +89,16 @@ class HomeChip extends StatelessWidget {
             fontFamilyFallback: themeLabel?.fontFamilyFallback,
             fontSize: 13,
             height: 1.2,
-            fontWeight: minimal ? FontWeight.w500 : FontWeight.w600,
+            fontWeight: minimal || builtInMiuix
+                ? (selected ? FontWeight.w600 : FontWeight.w500)
+                : FontWeight.w600,
           );
     final side = palette.eink && !selected
         ? const BorderSide(color: Colors.black)
         : minimal && !builtInMinimal && !selected && !inline
         ? BorderSide(color: palette.line, width: 0.6)
         : BorderSide.none;
-    final OutlinedBorder shape = minimal
+    final OutlinedBorder shape = minimal || builtInMiuix
         ? RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
             side: side,

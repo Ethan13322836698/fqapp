@@ -140,7 +140,8 @@ class _HomeHeroState extends State<HomeHero> {
     final barHeight = largeExpressive ? 56.0 : HomeHero.searchBarHeight;
     final barRadius = largeExpressive ? 28.0 : HomeHero.searchBarRadius;
     final minimal = palette.useMinimalLayout(context);
-    final barBorder = largeExpressive || minimal
+    final miuix = palette.useMiuixLayout(context) && !palette.oled;
+    final barBorder = largeExpressive || minimal || miuix
         ? null
         : Border.all(
             color: contrast ? palette.ink : palette.line,

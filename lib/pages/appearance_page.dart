@@ -400,6 +400,7 @@ class _AppearancePageState extends State<AppearancePage> {
                             AppThemeStyle.study => LucideIcons.book_open,
                             AppThemeStyle.expressive =>
                               Icons.auto_awesome_rounded,
+                            AppThemeStyle.miuix => LucideIcons.layers,
                           },
                           trailing: Semantics(
                             selected: store.value == style,

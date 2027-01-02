@@ -282,9 +282,9 @@ class _ClassicHomeTabBarState extends State<ClassicHomeTabBar> {
                             left:
                                 _tabCentre(_floatingPosition()) -
                                 _selectedBlockWidth() / 2,
-                            top: palette.isMinimal ? 4 : 0,
+                            top: palette.isMinimal || palette.isMiuix ? 4 : 0,
                             width: _selectedBlockWidth(),
-                            height: palette.isMinimal
+                            height: palette.isMinimal || palette.isMiuix
                                 ? rowHeight - 8
                                 : rowHeight,
                             duration: indicatorDuration,
@@ -292,7 +292,11 @@ class _ClassicHomeTabBarState extends State<ClassicHomeTabBar> {
                             child: IgnorePointer(
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
-                                  color: palette.useMinimalLayout(context)
+                                  color: palette.useMiuixLayout(context)
+                                      ? Theme.of(
+                                          context,
+                                        ).colorScheme.secondaryContainer
+                                      : palette.useMinimalLayout(context)
                                       ? palette.soft
                                       : palette.isMinimal
                                       ? palette.surface
@@ -300,7 +304,11 @@ class _ClassicHomeTabBarState extends State<ClassicHomeTabBar> {
                                           alpha: palette.dark ? 0.10 : 0.055,
                                         ),
                                   borderRadius: BorderRadius.circular(
-                                    palette.isMinimal ? 12 : 10,
+                                    palette.isMiuix
+                                        ? 14
+                                        : palette.isMinimal
+                                        ? 12
+                                        : 10,
                                   ),
                                   border:
                                       palette.isMinimal &&
@@ -360,7 +368,9 @@ class _ClassicHomeTabBarState extends State<ClassicHomeTabBar> {
                         // One sliding underline, like PiliPlus's home tab bar:
                         // it travels between the tab centres instead of each
                         // tab fading its own line in and out.
-                        if (!palette.isMinimal && !palette.isExpressive)
+                        if (!palette.isMinimal &&
+                            !palette.isExpressive &&
+                            !palette.isMiuix)
                           AnimatedPositioned(
                             key: const ValueKey('home_tab_indicator'),
                             left:
@@ -454,16 +464,18 @@ class _ClassicHomeTabBarState extends State<ClassicHomeTabBar> {
     ).textTheme.labelLarge?.fontFamilyFallback,
     fontSize: palette.isExpressive
         ? 15
-        : palette.isMinimal
+        : palette.isMinimal || palette.isMiuix
         ? (selected ? 15 : 14.5)
         : (selected
               ? ClassicHomeTabBar.selectedSize
               : ClassicHomeTabBar.unselectedSize),
-    fontWeight: palette.isMinimal
+    fontWeight: palette.isMinimal || palette.isMiuix
         ? (selected ? FontWeight.w600 : FontWeight.w400)
         : (selected ? FontWeight.w700 : FontWeight.w500),
     color: selected
-        ? (palette.useStudyLayout(context) ? palette.accentText : palette.ink)
+        ? (palette.useStudyLayout(context) || palette.useMiuixLayout(context)
+              ? palette.accentText
+              : palette.ink)
         : palette.muted,
     height: 1,
   );
