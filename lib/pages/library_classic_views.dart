@@ -617,7 +617,8 @@ mixin _LibraryClassicViews on _LibraryClassicHeader {
 
   Widget _classicList(List<_ShelfCell> entries, int tab) {
     final palette = HomePalette.of(context);
-    final separatedCards = palette.isMinimal || palette.isExpressive;
+    final separatedCards =
+        palette.isMinimal || palette.isExpressive || palette.isMiuix;
     // historySnapshot is ordered by descending milliseconds; preserve its order
     // and insert a heading only where the local calendar day changes.
     final history = palette.builtInExpressive && tab == 1;

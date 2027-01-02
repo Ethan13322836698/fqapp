@@ -47,17 +47,13 @@ class _MiuixShellDockState extends State<MiuixShellDock> {
   final _barKey = GlobalKey();
   bool _selectedOnPointer = false;
 
-  List<(IconData, IconData, String)> _itemsFor(BuildContext context) {
+  List<(IconData, String)> _itemsFor(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final all = [
-      (Icons.home_outlined, Icons.home_rounded, l10n.navHome),
-      (Icons.movie_outlined, Icons.movie_rounded, l10n.navDrama),
-      (
-        Icons.auto_stories_outlined,
-        Icons.auto_stories_rounded,
-        l10n.navBookshelf,
-      ),
-      (Icons.person_outline_rounded, Icons.person_rounded, l10n.navMine),
+      (Icons.home_rounded, l10n.navHome),
+      (Icons.movie_rounded, l10n.navDrama),
+      (Icons.auto_stories_rounded, l10n.navBookshelf),
+      (Icons.person_rounded, l10n.navMine),
     ];
     return [
       for (final id in widget.tabs ?? [0, if (widget.showDrama) 1, 2, 3])
@@ -85,7 +81,6 @@ class _MiuixShellDockState extends State<MiuixShellDock> {
         ? Brightness.dark
         : Brightness.light;
     final miuixData = MiuixThemeData.of(brightness);
-    final colors = miuixData.colors;
     final items = _itemsFor(context);
 
     if (eink || highContrast) {
@@ -115,10 +110,8 @@ class _MiuixShellDockState extends State<MiuixShellDock> {
                     MiuixNavigationBarItem(
                       selected: index == widget.selectedIndex,
                       onPressed: () => widget.onSelected(index),
-                      icon: Icon(
-                        index == widget.selectedIndex ? item.$2 : item.$1,
-                      ),
-                      label: item.$3,
+                      icon: Icon(item.$1, size: 25),
+                      label: item.$2,
                     ),
                 ],
               ),
@@ -130,44 +123,34 @@ class _MiuixShellDockState extends State<MiuixShellDock> {
 
     return MiuixTheme(
       data: miuixData,
-      child: SafeArea(
+      child: Padding(
         key: const ValueKey('miuix-navigation-bar'),
-        top: false,
-        left: false,
-        right: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(24, 6, 24, 12 + widget.bottomInset),
-          child: Center(
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
-              child: Listener(
-                key: _barKey,
-                onPointerDown: (_) => _selectedOnPointer = false,
-                onPointerUp: _handlePointerUp,
-                child: MiuixGlassNavigationBar(
-                  backdrop: widget.backdrop,
-                  alpha: widget.opacity ?? 1,
-                  selectedIndex: widget.selectedIndex,
-                  selectedColor: colors.primary,
-                  unselectedColor: widget.overVideo
-                      ? Colors.white.withValues(alpha: 0.72)
-                      : colors.onSurfaceContainer,
-                  onSelect: (index) {
-                    _selectedOnPointer = true;
-                    widget.onSelected(index);
-                  },
-                  items: [
-                    for (final (index, item) in items.indexed)
-                      MiuixGlassNavigationItem(
-                        icon: Icon(
-                          index == widget.selectedIndex ? item.$2 : item.$1,
-                        ),
-                        label: item.$3,
-                        contentDescription: item.$3,
-                      ),
-                  ],
-                ),
+        padding: EdgeInsets.fromLTRB(24, 0, 24, widget.bottomInset),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: Listener(
+              key: _barKey,
+              onPointerDown: (_) => _selectedOnPointer = false,
+              onPointerUp: _handlePointerUp,
+              child: MiuixGlassNavigationBar(
+                backdrop: widget.backdrop,
+                defaultWindowInsetsPadding: true,
+                alpha: widget.opacity ?? 1,
+                selectedIndex: widget.selectedIndex,
+                onSelect: (index) {
+                  _selectedOnPointer = true;
+                  widget.onSelected(index);
+                },
+                items: [
+                  for (final item in items)
+                    MiuixGlassNavigationItem(
+                      icon: Icon(item.$1, size: 25),
+                      label: item.$2,
+                      contentDescription: item.$2,
+                    ),
+                ],
               ),
             ),
           ),

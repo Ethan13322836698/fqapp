@@ -159,7 +159,7 @@ class HomePalette {
       : isExpressive
       ? _expressive!.onSurfaceVariant
       : isMiuix
-      ? (dark ? const Color(0xFF959595) : const Color(0xFF666666))
+      ? _miuixColors.onSurfaceVariantSummary
       : isMinimal
       ? (dark ? const Color(0xFF9A9AA2) : const Color(0xFF636A77))
       : isStudy
@@ -199,8 +199,7 @@ class HomePalette {
       : custom?.onAccent ??
             _expressive?.onPrimary ??
             (isMiuix
-                ? (_scheme?.onPrimary ??
-                      (dark ? const Color(0xFF0A192F) : Colors.white))
+                ? _miuixColors.onPrimary
                 : isStudy && dark
                 ? canvas
                 : Colors.white);

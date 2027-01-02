@@ -1,8 +1,12 @@
 import 'package:flutter_miuix/miuix.dart'
     show
+        MiuixArrowPreference,
+        MiuixCard,
         MiuixGlassNavigationBar,
+        MiuixGlassTopAppBar,
         MiuixLayerBackdrop,
         MiuixLayerBackdropCapture,
+        MiuixSmallTitle,
         MiuixSwitch;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:fqapp/models/backup_extras.dart';
 import 'package:fqapp/pages/appearance_page.dart';
+import 'package:fqapp/pages/mine_page.dart';
 import 'package:fqapp/pages/theme_page.dart';
 import 'package:fqapp/services/app_style_tokens.dart';
 import 'package:fqapp/services/app_theme.dart';
@@ -19,6 +24,7 @@ import 'package:fqapp/services/sync/sync_document.dart';
 import 'package:fqapp/widgets/app_ui/app_ui_scope.dart';
 import 'package:fqapp/widgets/home/classic_home_feed_states.dart';
 import 'package:fqapp/widgets/home/home_design.dart';
+import 'package:fqapp/widgets/mine/miuix_mine_page.dart';
 import 'package:fqapp/widgets/miuix/miuix_shell_dock.dart';
 import 'package:fqapp/widgets/settings/settings_adaptive.dart';
 import 'package:fqapp/widgets/settings/settings_widgets.dart';
@@ -107,7 +113,8 @@ void main() {
   });
 
   for (final brightness in Brightness.values) {
-    testWidgets('Miuix 主题主要按钮文字对比度满足 4.5∶1 ($brightness)', (tester) async {
+    testWidgets('Miuix 主题主要按钮使用官方 Miuix 主色与白字 ($brightness)', (tester) async {
+      final expectedBg = AppTheme.miuixColors(brightness).primary;
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.createTheme(brightness, style: AppThemeStyle.miuix),
@@ -141,13 +148,8 @@ void main() {
               find.ancestor(of: text, matching: find.byType(Material)).first,
             )
             .color!;
-        final fg = foreground.computeLuminance() + .05;
-        final bg = background.computeLuminance() + .05;
-        expect(
-          fg > bg ? fg / bg : bg / fg,
-          greaterThanOrEqualTo(4.5),
-          reason: '$label ($brightness)',
-        );
+        expect(background, expectedBg, reason: '$label ($brightness)');
+        expect(foreground, Colors.white, reason: '$label ($brightness)');
       }
     });
   }
@@ -407,7 +409,32 @@ void main() {
         find.byType(MiuixGlassNavigationBar),
       );
       expect(nav.backdrop, same(backdrop));
+      expect(nav.defaultWindowInsetsPadding, isTrue);
+      expect(nav.selectedColor, isNull);
+      expect(nav.unselectedColor, isNull);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('MinePage renders KernelSU MiuixMinePage only in Miuix style', (
+    tester,
+  ) async {
+    final store = AppThemeStyleStore()..value = AppThemeStyle.miuix;
+    addTearDown(store.dispose);
+
+    await tester.pumpWidget(AppUiHost(store: store, home: const MinePage()));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MiuixMinePage), findsOneWidget);
+    expect(find.byType(MiuixGlassTopAppBar), findsOneWidget);
+    expect(find.byType(MiuixCard), findsWidgets);
+    expect(find.byType(MiuixSmallTitle), findsWidgets);
+    expect(find.byType(MiuixArrowPreference), findsWidgets);
+    expect(find.byKey(const ValueKey('classic-mine-settings')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    store.value = AppThemeStyle.classic;
+    await tester.pumpAndSettle();
+    expect(find.byType(MiuixMinePage), findsNothing);
+  });
 }

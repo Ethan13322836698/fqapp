@@ -54,6 +54,24 @@ class SettingsGroupLabel extends StatelessWidget {
         ),
       );
     }
+    final miuix = p.useMiuixLayout(context);
+    if (miuix) {
+      final mc = MiuixThemeData.of(
+        p.dark ? Brightness.dark : Brightness.light,
+      ).colors;
+      return Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(16, first ? 6 : 16, 16, 8),
+        child: Text(
+          title,
+          style: TextStyle(
+            fontSize: 14,
+            height: 1.3,
+            fontWeight: FontWeight.w600,
+            color: mc.onBackgroundVariant,
+          ),
+        ),
+      );
+    }
     final material = isMaterialSettings(p);
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
@@ -102,12 +120,13 @@ AppBar settingsAppBar(
 }) {
   final palette = HomePalette.of(context);
   final spliced = SettingsPresentation.splicedOf(context);
+  final miuix = palette.useMiuixLayout(context);
   return AppBar(
     backgroundColor: _settingsCanvas(context, palette),
     surfaceTintColor: Colors.transparent,
     elevation: 0,
     scrolledUnderElevation: 0,
-    centerTitle: !spliced && !palette.isExpressive,
+    centerTitle: !spliced && !palette.isExpressive && !miuix,
     toolbarHeight: spliced ? 52 : null,
     titleSpacing: spliced && showBack ? 2 : null,
     leadingWidth: 56,
@@ -131,6 +150,12 @@ AppBar settingsAppBar(
       style: spliced
           ? TextStyle(
               fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: palette.ink,
+            )
+          : miuix
+          ? TextStyle(
+              fontSize: 20,
               fontWeight: FontWeight.w600,
               color: palette.ink,
             )
@@ -407,6 +432,7 @@ class SettingsGroupCard extends StatelessWidget {
         palette.isMinimal ||
         palette.isMiuix ||
         (palette.isArchive && AppUiScope.isAvailable(context));
+    final drawDividers = showDividers && !palette.useMiuixLayout(context);
     final effectiveIndent = indent ?? (flatIcons ? 48.0 : dividerIndent);
     return SurfacePanel(
       ink: true,
@@ -414,7 +440,7 @@ class SettingsGroupCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < children.length; i++) ...[
-            if (i > 0 && showDividers)
+            if (i > 0 && drawDividers)
               Divider(height: 1, indent: effectiveIndent, color: palette.line),
             children[i],
           ],

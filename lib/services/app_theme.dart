@@ -153,9 +153,9 @@ class AppTheme {
   static const Color accentDark = Color(0xFFF05E47);
   static const Color studyAccent = Color(0xFF3E6A72);
   static const Color studyAccentDark = Color(0xFF7FA9B0);
-  static const Color miuixAccent = Color(0xFF1D6BE8);
+  static const Color miuixAccent = Color(0xFF3482FF);
   static const Color miuixAccentVibrant = Color(0xFF3482FF);
-  static const Color miuixAccentDark = Color(0xFF5294FF);
+  static const Color miuixAccentDark = Color(0xFF277AF7);
 
   /// Pure black-on-white theme for e-ink (#15/#9). No tonal / seed palette,
   /// no grey scale except black-on-white, no ripple, no page transition.
@@ -579,8 +579,8 @@ class AppTheme {
     const tokens = AppStyleTokens.miuix();
     final isDark = brightness == Brightness.dark;
     final mc = miuixColors(brightness);
-    final primary = isDark ? miuixAccentDark : miuixAccent;
-    final onPrimary = isDark ? const Color(0xFF0A192F) : mc.onPrimary;
+    final primary = mc.primary;
+    final onPrimary = mc.onPrimary;
     final canvas = oled ? Colors.black : mc.surface;
     final surface = oled ? const Color(0xFF0C0C0E) : mc.surfaceContainer;
     final surfaceContainerLow = oled
@@ -596,7 +596,7 @@ class AppTheme {
         ? const Color(0xFF27272C)
         : (isDark ? const Color(0xFF3A3A3D) : mc.dividerLine);
     final ink = mc.onSurface;
-    final muted = isDark ? const Color(0xFF959595) : const Color(0xFF666666);
+    final muted = mc.onSurfaceVariantSummary;
     final line = oled ? const Color(0xFF2E2E34) : mc.dividerLine;
 
     final scheme = ColorScheme(
@@ -604,13 +604,11 @@ class AppTheme {
       primary: primary,
       onPrimary: onPrimary,
       primaryContainer: mc.tertiaryContainer,
-      onPrimaryContainer: isDark
-          ? mc.onPrimaryVariant
-          : const Color(0xFF14489E),
-      secondary: isDark ? const Color(0xFF70A7FF) : mc.primary,
+      onPrimaryContainer: mc.onTertiaryContainer,
+      secondary: mc.primaryVariant,
       onSecondary: onPrimary,
       secondaryContainer: mc.tertiaryContainer,
-      onSecondaryContainer: isDark ? mc.onPrimaryVariant : primary,
+      onSecondaryContainer: mc.onTertiaryContainer,
       tertiary: isDark ? mc.sliderKeyPointForeground : mc.primary,
       onTertiary: onPrimary,
       tertiaryContainer: mc.tertiaryContainer,

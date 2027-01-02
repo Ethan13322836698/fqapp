@@ -23,6 +23,7 @@ import '../widgets/mine/classic_mine_top_books.dart';
 import '../widgets/mine/mine_entries.dart';
 import '../widgets/settings/settings_widgets.dart' show SurfacePanel;
 import '../widgets/mine/minimal_mine_page.dart';
+import '../widgets/mine/miuix_mine_page.dart';
 import '../widgets/wenku/wenku_ui.dart';
 import 'detail_page.dart';
 import 'reading_statistics_page.dart';
@@ -143,6 +144,24 @@ class _MinePageState extends State<MinePage> {
           )
           .toList();
       return MinimalMinePage(
+        recent: recent,
+        stats: _stats,
+        today: today,
+        rank: rank,
+        onOpenEntry: _openEntry,
+        inDesktopFrame: inDesktopFrame,
+      );
+    }
+    if (style.isMiuix) {
+      final today = DateUtils.dateOnly(DateTime.now());
+      final rank = _stats.rank
+          .where(
+            (item) => DramaFeaturePreferences.allowsKind(
+              item.entry['kind']?.toString(),
+            ),
+          )
+          .toList();
+      return MiuixMinePage(
         recent: recent,
         stats: _stats,
         today: today,
