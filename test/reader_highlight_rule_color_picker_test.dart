@@ -170,6 +170,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final status in [false, true]) {
+    testWidgets('手动切换页眉不改写系统状态栏偏好 $status', (tester) async {
+      final changes = <ReaderPreferences>[];
+      await openAdvancedStyleSheet(
+        tester,
+        preferences: ReaderPreferences(showSystemStatusBar: status),
+        onChanged: changes.add,
+      );
+      final toggle = find.text('显示页眉信息');
+      for (final mode in [1, 2]) {
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        expect(changes.last.style.integer('headerMode'), mode);
+        expect(changes.last.showSystemStatusBar, status);
+      }
+    });
+  }
+
   testWidgets('页眉页脚预设先确认，保留用户颜色、图片路径和系统状态栏偏好', (tester) async {
     const initial = ReaderPreferences(showSystemStatusBar: true);
     final changes = <ReaderPreferences>[];

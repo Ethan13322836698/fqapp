@@ -554,7 +554,8 @@ extension _ReaderPageContent on _ReaderPageState {
         itemExtentBuilder: (index, _) => index < layout.blocks.length
             ? layout.blocks[index].lines.isEmpty
                   ? 0
-                  : layout.blocks[index].height + spec.paragraphSpacing
+                  : layout.blocks[index].height +
+                        spec.spacingAfter(layout.blocks[index])
             : spec.isVertical
             ? spec.viewport.height
             : spec.footerHeight,
@@ -563,8 +564,9 @@ extension _ReaderPageContent on _ReaderPageState {
             if (layout.blocks[itemIndex].lines.isEmpty) {
               return const SizedBox.shrink();
             }
+            final block = layout.blocks[itemIndex];
             final content = ReaderBlockContent(
-              block: layout.blocks[itemIndex],
+              block: block,
               spec: spec,
               imageProviderFactory: widget.imageProviderFactory,
               selectionScope: scope,
@@ -578,15 +580,15 @@ extension _ReaderPageContent on _ReaderPageState {
             );
             return spec.isVertical
                 ? Padding(
-                    padding: EdgeInsets.only(left: spec.paragraphSpacing),
+                    padding: EdgeInsets.only(left: spec.spacingAfter(block)),
                     child: SizedBox(
-                      width: layout.blocks[itemIndex].height,
+                      width: block.height,
                       height: spec.viewport.height,
                       child: content,
                     ),
                   )
                 : Padding(
-                    padding: EdgeInsets.only(bottom: spec.paragraphSpacing),
+                    padding: EdgeInsets.only(bottom: spec.spacingAfter(block)),
                     child: content,
                   );
           }

@@ -93,9 +93,6 @@ class _AdvancedStyleSheetState extends State<_AdvancedStyleSheet> {
           if (tips) 'tipsConfigured': true,
         }),
       );
-      if (tips && changes['headerMode'] == 1) {
-        _preferences = _preferences.copyWith(showSystemStatusBar: false);
-      }
     });
     widget.onChanged(_preferences);
   }
@@ -202,7 +199,6 @@ class _AdvancedStyleSheetState extends State<_AdvancedStyleSheet> {
         ],
       ),
     );
-    // 阅读器会在页眉可见时临时隐藏系统状态栏，保留原有状态栏偏好。
     if (mounted && apply == true) _apply(readerChapterTipsPreset);
   }
 

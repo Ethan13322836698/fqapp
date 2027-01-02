@@ -231,10 +231,6 @@ extension _ReaderPagePreferences on _ReaderPageState {
     }
   }
 
-  bool get _headerReplacesStatusBar =>
-      readerHasConfiguredTips(_preferences.style) &&
-      _preferences.style.integer('headerMode', 2) == 1;
-
   // Keep system navigation reachable while operating the reader, even
   // when the user explicitly chose to hide it on the reading surface.
   bool get _showReaderNavigation =>
@@ -252,8 +248,7 @@ extension _ReaderPagePreferences on _ReaderPageState {
           _deviceActive &&
           (_routeCurrent || _ideasSheetOpen || _readerPanelOpen) &&
           _chapters.isNotEmpty,
-      showStatusBar:
-          _preferences.showSystemStatusBar && !_headerReplacesStatusBar,
+      showStatusBar: _preferences.showSystemStatusBar,
       showNavigationBar: _showReaderNavigation,
       avoidCutout: _menuSettings.avoidCutout,
     );

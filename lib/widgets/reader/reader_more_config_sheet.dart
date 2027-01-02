@@ -365,24 +365,20 @@ class ReaderSystemBarSettings extends StatelessWidget {
     super.key,
     required this.showStatus,
     required this.showNavigation,
-    required this.headerReplacesStatus,
     required this.onChanged,
   });
 
   final bool showStatus;
   final bool showNavigation;
-  final bool headerReplacesStatus;
   final void Function({bool? status, bool? navigation}) onChanged;
 
   @override
   Widget build(BuildContext context) {
     final preset = ReaderSettingsTheme.of(context);
     final palette = preset.paletteOf(context);
-    final modes = [
-      if (!headerReplacesStatus) ...[
-        ('全部显示', true, true),
-        ('仅状态栏', true, false),
-      ],
+    const modes = [
+      ('全部显示', true, true),
+      ('仅状态栏', true, false),
       ('仅导航栏', false, true),
       ('沉浸阅读', false, false),
     ];
@@ -398,8 +394,7 @@ class ReaderSystemBarSettings extends StatelessWidget {
           builder: (index) {
             final (label, status, navigation) = modes[index];
             final selected =
-                (showStatus && !headerReplacesStatus) == status &&
-                showNavigation == navigation;
+                showStatus == status && showNavigation == navigation;
             final ink = selected ? palette.accentColor : palette.mutedTextColor;
             return Semantics(
               selected: selected,
@@ -417,10 +412,7 @@ class ReaderSystemBarSettings extends StatelessWidget {
                 child: InkWell(
                   onTap: () {
                     if (selected) return;
-                    onChanged(
-                      status: headerReplacesStatus ? null : status,
-                      navigation: navigation,
-                    );
+                    onChanged(status: status, navigation: navigation);
                   },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 11),
@@ -456,14 +448,6 @@ class ReaderSystemBarSettings extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Text(
               '收起菜单后隐藏系统导航栏，打开菜单可恢复',
-              style: TextStyle(fontSize: 13, color: palette.mutedTextColor),
-            ),
-          ),
-        if (headerReplacesStatus)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Text(
-              '关闭自定义页眉信息后可显示状态栏',
               style: TextStyle(fontSize: 13, color: palette.mutedTextColor),
             ),
           ),

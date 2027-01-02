@@ -37,7 +37,6 @@ void main() {
                   systemBarSettings: ReaderSystemBarSettings(
                     showStatus: true,
                     showNavigation: false,
-                    headerReplacesStatus: false,
                     onChanged: ({status, navigation}) =>
                         chosen = (status, navigation),
                   ),

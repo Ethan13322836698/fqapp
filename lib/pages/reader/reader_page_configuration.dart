@@ -901,7 +901,6 @@ extension _ReaderPageConfiguration on _ReaderPageState {
     builder: (context, refresh) => ReaderSystemBarSettings(
       showStatus: _preferences.showSystemStatusBar,
       showNavigation: _preferences.showSystemNavigationBar,
-      headerReplacesStatus: _headerReplacesStatusBar,
       onChanged: ({status, navigation}) => _commitPanelPreferences(
         _preferences.copyWith(
           showSystemStatusBar: status,
