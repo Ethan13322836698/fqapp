@@ -13,6 +13,8 @@ import '../services/chapter_cache_store.dart';
 import '../services/download_manager.dart';
 import '../services/drama_feature_preferences.dart';
 import '../services/library_store.dart';
+import '../services/media_history_store.dart';
+import '../services/reader_history.dart';
 import '../services/reader_chapter_order.dart';
 import '../widgets/book_export_dialog.dart';
 import '../widgets/cache/download_task_card.dart';
@@ -442,9 +444,23 @@ class _LibraryCachedViewState extends State<LibraryCachedView>
           _message('尚无完整缓存章节，请联网后重新下载');
           return;
         }
-        final startIndex = entry.chapters.indexWhere(
-          (chapter) => entry.cachedIds.contains(chapter.itemId),
-        );
+        final store = widget.readerStore ?? LibraryStore.instance;
+        final saved = await ReaderHistory(
+          scopedHistoryStore(store, 'manga'),
+        ).load(item.id).catchError((Object _) => null);
+        if (!mounted ||
+            !identical(library, widget.library) ||
+            !_visible ||
+            _clearing ||
+            _deleting.contains(previous.key)) {
+          return;
+        }
+        // Catalogue order can change. Only resume a fully cached chapter by ID.
+        final id = saved?['chapterId']?.toString();
+        var startIndex = id != null && entry.cachedIds.contains(id)
+            ? entry.chapters.indexWhere((chapter) => chapter.itemId == id)
+            : -1;
+        if (startIndex < 0) startIndex = entry.firstCachedIndex;
         if (startIndex < 0) {
           _message('缓存目录已失效，请联网后重新下载');
           return;
@@ -459,6 +475,7 @@ class _LibraryCachedViewState extends State<LibraryCachedView>
               chapters: entry.chapters,
               startIndex: startIndex,
               shelfItem: item,
+              readerStore: store,
               downloads: widget.library.comics,
               offlineOnly: true,
             ),

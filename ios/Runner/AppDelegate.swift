@@ -10,6 +10,21 @@ import WebKit
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
+    FlutterMethodChannel(name: "fqapp/reader", binaryMessenger: messenger)
+      .setMethodCallHandler { call, result in
+        guard call.method == "comicStatus" else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        let device = UIDevice.current
+        let monitoring = device.isBatteryMonitoringEnabled
+        device.isBatteryMonitoringEnabled = true
+        defer { device.isBatteryMonitoringEnabled = monitoring }
+        let level = device.batteryLevel
+        guard level >= 0 else { result(nil); return }
+        result(["battery": Int((level * 100).rounded()),
+                "charging": device.batteryState == .charging] as [String: Any])
+      }
     SecureKeyBridge.register(messenger: messenger)
     FanqieLoginBridge.register(messenger: messenger)
     IosFilesBridge.register(messenger: messenger)

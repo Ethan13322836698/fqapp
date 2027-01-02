@@ -195,7 +195,25 @@ void main() {
     );
     expect(bar.color, Colors.white);
     expect(
-      tester.widget<Icon>(find.byIcon(LucideIcons.list)).color,
+      tester
+          .widget<Icon>(
+            find.descendant(
+              of: find.byType(AppBar),
+              matching: find.byIcon(LucideIcons.list),
+            ),
+          )
+          .color,
+      Colors.black,
+    );
+    expect(
+      tester
+          .widget<Icon>(
+            find.descendant(
+              of: find.byKey(const ValueKey('comic-chapter-shortcut')),
+              matching: find.byIcon(LucideIcons.list),
+            ),
+          )
+          .color,
       Colors.black,
     );
     expect(
@@ -238,8 +256,26 @@ void main() {
         palette.canvas,
       );
       expect(
-        tester.widget<Icon>(find.byIcon(LucideIcons.list)).color,
+        tester
+            .widget<Icon>(
+              find.descendant(
+                of: find.byType(AppBar),
+                matching: find.byIcon(LucideIcons.list),
+              ),
+            )
+            .color,
         palette.ink,
+      );
+      expect(
+        tester
+            .widget<Icon>(
+              find.descendant(
+                of: find.byKey(const ValueKey('comic-chapter-shortcut')),
+                matching: find.byIcon(LucideIcons.list),
+              ),
+            )
+            .color,
+        palette.accentText,
       );
       await tester.pumpWidget(const SizedBox.shrink());
     }

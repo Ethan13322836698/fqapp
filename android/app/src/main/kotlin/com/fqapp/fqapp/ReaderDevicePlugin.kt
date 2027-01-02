@@ -224,6 +224,11 @@ class ReaderDevicePlugin : FlutterPlugin, ActivityAware,
             pickImage(call, result)
             return
         }
+        if (call.method == "comicStatus") {
+            // Read only. Do not take over the active reader's window session.
+            result.success(snapshot().filterKeys { it == "battery" || it == "charging" })
+            return
+        }
         if (call.method == "keepScreenOn") {
             val window = binding?.activity?.window
             if (window == null) {

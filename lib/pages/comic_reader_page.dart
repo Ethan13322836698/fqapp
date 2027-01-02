@@ -1,4 +1,7 @@
 import '../widgets/tablet_layout.dart';
+import '../widgets/comic/comic_decode_pool.dart';
+import '../services/comic_preferences.dart';
+import '../services/app_log.dart';
 import '../services/desktop_platform.dart';
 import '../services/plugin_media.dart';
 import '../services/audio_floating_routes.dart';
@@ -12,9 +15,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/chapter_media.dart';
 import '../models/comic_reading_mode.dart';
+import '../models/comic_spreads.dart';
+import '../widgets/comic/comic_zoom_surface.dart';
+import '../widgets/comic/comic_floating_panel.dart';
 import '../models/media_item.dart';
 import '../services/api_client.dart';
 import '../services/backend_transport.dart';
+import '../services/backend_service.dart';
 import '../services/comic_page_layout.dart';
 import '../services/fair_memory.dart';
 import '../services/library_store.dart';
@@ -29,6 +36,7 @@ import '../services/shelf_toggle.dart';
 import '../services/user_facing_error.dart';
 import '../widgets/comic/comic_chapter_bar.dart';
 import '../widgets/comic/comic_scrubber.dart';
+import '../widgets/comic/comic_status_capsule.dart';
 import '../widgets/expressive/expressive_motion.dart';
 import '../widgets/comic/comic_chrome_button.dart';
 import '../widgets/comic/comic_directory_sheet.dart';
@@ -48,11 +56,18 @@ export '../widgets/comic/comic_image_tile.dart' show defaultComicImageProvider;
 
 part 'comic/comic_reader_build.dart';
 part 'comic/comic_reader_session.dart';
+part 'comic/comic_reader_prefetch.dart';
 
 typedef ComicChapterLoader = Future<List<ComicImage>> Function(Chapter chapter);
 typedef ComicImageProviderFactory =
     ImageProvider<Object> Function(ComicImage image);
-typedef _ComicChapterSpan = ({int chapter, int start, int length});
+typedef _ComicChapterSpan = ({
+  int chapter,
+  int start,
+  int length,
+  int epoch,
+  Stopwatch age,
+});
 
 class ComicReaderPage extends StatefulWidget {
   final PluginMedia? pluginMedia;
@@ -100,6 +115,45 @@ class ComicReaderPage extends StatefulWidget {
 
 class _ComicReaderPageState extends State<ComicReaderPage>
     with WidgetsBindingObserver {
+  static const _focusKey = 'comic_reader_focus';
+  static const _statusKey = 'comic_reader_status';
+  static const _paperKey = 'comic_reader_paper';
+  static const _dualKey = 'comic_reader_auto_spread';
+  static const _smartKey = 'comic_reader_smart_spreads';
+  static const _trimKey = 'comic_reader_trim';
+  bool _trimBorders = false;
+  final _trimScale = Expando<double>();
+  ComicPreferences? _display;
+  static const _qualityKey = 'comic_reader_quality';
+  static const _continuousKey = 'comic_reader_continuous';
+  static const _preloadKey = 'comic_reader_preload';
+  bool _autoDual = false;
+  bool _wide = false;
+  bool _continuous = true;
+  int _preload = 0;
+  final _pool = ComicDecodePool();
+  final _previews = ComicDecodePool(preview: true);
+  final _pace = Stopwatch()..start();
+  int? _lastTurn;
+  Timer? _settlePace;
+  bool _fast = false;
+  int? _memoryPressureChapter;
+  int _quality = 100;
+  final _ahead = <int, _ComicFlight>{};
+  bool _dualActive = false;
+  bool _smartSpreads = true;
+  ComicSpreads? _spreads;
+  ComicSpreads? get _turns => _dualActive && _images.isNotEmpty
+      ? _spreads ??= ComicSpreads(
+          _spans.map((s) => s.length),
+          isWide: _smartSpreads ? (page) => _ratios[page] > 1 : null,
+        )
+      : null;
+  bool _focus = false;
+  bool _menuVisible = false;
+  bool _showStatus = true;
+  String _paper = 'auto';
+
   static const _defaultReadingModeKey = 'comic_reader_default_reading_mode';
 
   final _scroll = ScrollController(keepScrollOffset: false);
@@ -142,7 +196,9 @@ class _ComicReaderPageState extends State<ComicReaderPage>
   /// In-flight comic image request; cancelled when a newer chapter load wins or
   /// the page is disposed.
   BackendRequest? _imageRequest;
-  BackendRequest? _nextImageRequest;
+  _ComicFlight? _joining;
+  int _joinTicket = 0;
+  double? _stripAnchor;
   final _refreshes =
       <
         int,
@@ -178,7 +234,10 @@ class _ComicReaderPageState extends State<ComicReaderPage>
 
   Chapter get _chapter => widget.chapters[_chapterIndex];
   String get _comicModeKey => 'comic_reader_mode.${widget.bookId}';
-  ComicReadingMode get _readingMode =>
+  ComicReadingMode get _readingMode => _dualActive && !_chosenMode.isPaged
+      ? ComicReadingMode.pageLeftToRight
+      : _chosenMode;
+  ComicReadingMode get _chosenMode =>
       _comicMode == ComicReadingMode.inherit ? _defaultMode : _comicMode;
   bool get _pagedMode => _readingMode.isPaged;
 
@@ -189,6 +248,9 @@ class _ComicReaderPageState extends State<ComicReaderPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final size = MediaQuery.sizeOf(context);
+    _wide = size.width >= 600 && size.width > size.height;
+    _syncSpreads();
     AudioFloatingRouteScope.configure(context, hidden: true);
     _device.updateOrientationRoute(context, (settings) {
       if (settings != null) _menuSettings = settings;
@@ -230,16 +292,29 @@ class _ComicReaderPageState extends State<ComicReaderPage>
   @override
   void dispose() {
     if (ReaderDevice.supportsOrientation) unawaited(_device.close());
+    _clearAhead();
     _imageRequest?.cancel();
-    _nextImageRequest?.cancel();
+    _joining?.request.cancel();
     _cancelRefreshes();
     WidgetsBinding.instance.removeObserver(this);
+    _settlePace?.cancel();
+    _pool.close();
+    _previews.close();
     _unregisterFairMemoryFlush?.call();
     _unregisterFairMemoryFlush = null;
     _saveTimer?.cancel();
     _settleReadTime();
     _sessionActive = false;
     unawaited(_saveProgress());
+    // _saveProgress snapshots its payload before awaiting the history write.
+    // Do not pin prior chapter manifests and layouts behind pending requests.
+    _images = const [];
+    _ratios = const [];
+    _spans.clear();
+    _readyImages.clear();
+    _layout = _previousLayout = null;
+    _spreads = null;
+    _joining = null;
     _stripRevision.dispose();
     _scroll.dispose();
     _pageController?.dispose();
@@ -247,9 +322,20 @@ class _ComicReaderPageState extends State<ComicReaderPage>
   }
 
   @override
+  void didHaveMemoryPressure() {
+    // Don't immediately refill the discarded window on the next scroll event.
+    _pool.pressure();
+    _previews.pressure();
+    _memoryPressureChapter = _chapterIndex;
+    _clearAhead();
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final active = state == AppLifecycleState.resumed;
     if (state != AppLifecycleState.inactive) {
+      _pool.pause(!active);
+      _previews.pause(!active);
       _deviceActive = active;
       if (active) {
         _syncOrientation();
@@ -261,9 +347,16 @@ class _ComicReaderPageState extends State<ComicReaderPage>
       _settleReadTime();
       _sessionActive = false;
       _appActive = false;
+      _trimAhead();
+      _cancelRefreshes(keepAttempts: true);
+      _joining?.request.cancel();
+      _joining = null;
       unawaited(_saveProgress());
     } else if (active && !_appActive) {
       _appActive = true;
+      _trimAhead();
+      _recordVisiblePosition();
+      _warmNext();
       _startReadTime();
     }
   }

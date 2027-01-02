@@ -54,6 +54,9 @@ class _ComicDownloadSheetState extends State<ComicDownloadSheet> {
   // Disk inventory supersedes completed records from earlier downloads.
   // Newly completed tasks remain visible without rescanning the whole book.
   late final Set<ComicDownloadTask> _priorCompletions;
+  Map<String, int> _missing = const {};
+  bool _checked = false;
+  int _scan = 0;
   bool _loading = true;
   bool _submitting = false;
   String? _error;
@@ -78,19 +81,45 @@ class _ComicDownloadSheetState extends State<ComicDownloadSheet> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _loadCached() async {
+  Future<void> _loadCached({bool verify = false, bool refresh = false}) async {
+    if (verify && (_loading || _submitting)) return;
+    final scan = ++_scan;
+    bool current() => mounted && scan == _scan;
+    if (verify || refresh) {
+      setState(() {
+        _loading = true;
+        _error = null;
+        _priorCompletions.addAll(
+          _downloads.value.where(
+            (task) => task.status == ComicDownloadStatus.completed,
+          ),
+        );
+      });
+    }
+    final missing = <String, int>{};
     try {
       final summary = await _downloads.store.summary(
         widget.item,
         chapters: widget.chapters,
+        verifyPages: verify,
+        cancelled: () => !current(),
+        onIncomplete: (id, count) => missing[id] = count,
       );
-      if (mounted) setState(() => _cached = summary?.completed ?? const {});
+      if (current()) {
+        if (verify && missing.isNotEmpty) _downloads.inventoryChanges.value++;
+        setState(() {
+          _cached = summary?.completed ?? const {};
+          _missing = missing;
+          _selected.removeAll(_cached);
+          _checked = verify;
+        });
+      }
     } catch (error) {
-      if (mounted) {
+      if (current()) {
         setState(() => _error = '无法读取缓存状态：${comicDownloadError(error)}');
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (current()) setState(() => _loading = false);
     }
   }
 
@@ -138,6 +167,7 @@ class _ComicDownloadSheetState extends State<ComicDownloadSheet> {
             !tasks.containsKey(chapter.itemId))
           chapter.itemId,
     };
+    final repairable = available.intersection(_missing.keys.toSet());
     final allSelected =
         available.isNotEmpty && _selected.containsAll(available);
     return SafeArea(
@@ -164,14 +194,15 @@ class _ComicDownloadSheetState extends State<ComicDownloadSheet> {
                   ),
                   TextButton(
                     key: const ValueKey('comic-download-open-management'),
-                    onPressed: () {
+                    onPressed: () async {
                       ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
-                      Navigator.push(
+                      await Navigator.push(
                         context,
                         MaterialPageRoute<void>(
                           builder: (_) => const CachedLibraryPage(),
                         ),
                       );
+                      if (mounted) await _loadCached(refresh: true);
                     },
                     child: const Text('管理'),
                   ),
@@ -188,6 +219,40 @@ class _ComicDownloadSheetState extends State<ComicDownloadSheet> {
                 ],
               ),
             ),
+            if (!_loading && widget.chapters.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: [
+                    TextButton.icon(
+                      key: const ValueKey('comic-check-cache'),
+                      icon: const Icon(Icons.fact_check_outlined, size: 18),
+                      onPressed: _submitting
+                          ? null
+                          : () => _loadCached(verify: true),
+                      label: const Text('校验缓存'),
+                    ),
+                    if (repairable.isNotEmpty)
+                      TextButton(
+                        key: const ValueKey('comic-select-missing'),
+                        onPressed: _submitting
+                            ? null
+                            : () => setState(() {
+                                _selected
+                                  ..clear()
+                                  ..addAll(repairable);
+                              }),
+                        child: Text('选中缺页章节（${repairable.length}）'),
+                      )
+                    else if (_checked)
+                      Text(
+                        _cached.isEmpty ? '暂无完整缓存' : '已校验 ${_cached.length} 话',
+                      ),
+                  ],
+                ),
+              ),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -247,19 +312,27 @@ class _ComicDownloadSheetState extends State<ComicDownloadSheet> {
                               }
                             : chapter.disabled
                             ? '当前章节不可读'
+                            : _missing.containsKey(chapter.itemId)
+                            ? '缺少或损坏 ${_missing[chapter.itemId]} 页，选中可补下载'
                             : '未下载',
                       ),
                       trailing: task == null
                           ? null
                           : switch (task.status) {
                               ComicDownloadStatus.failed => TextButton(
-                                onPressed: () =>
-                                    _downloads.resume(widget.item, chapter),
+                                onPressed: () => _downloads.resume(
+                                  widget.item,
+                                  chapter,
+                                  catalogue: widget.chapters,
+                                ),
                                 child: const Text('重试'),
                               ),
                               ComicDownloadStatus.paused => TextButton(
-                                onPressed: () =>
-                                    _downloads.resume(widget.item, chapter),
+                                onPressed: () => _downloads.resume(
+                                  widget.item,
+                                  chapter,
+                                  catalogue: widget.chapters,
+                                ),
                                 child: const Text('继续'),
                               ),
                               ComicDownloadStatus.downloading => TextButton(

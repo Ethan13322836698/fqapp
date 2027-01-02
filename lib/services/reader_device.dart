@@ -67,6 +67,20 @@ class ReaderDevice {
       '${DateTime.now().microsecondsSinceEpoch}-${_nextSession++}';
   bool _closed = false;
 
+  static Future<ReaderDeviceStatus?> comicStatus() async {
+    try {
+      // The iOS adapter emulates reader sessions but battery data is native.
+      final data = await const MethodChannel(
+        'fqapp/reader',
+      ).invokeMapMethod<dynamic, dynamic>('comicStatus');
+      return data == null ? null : ReaderDeviceStatus.fromMap(data);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
   Stream<ReaderDeviceStatus> get changes => _eventStream
       .where((event) => event is Map && event['session'] == _session)
       .map((event) => ReaderDeviceStatus.fromMap(event as Map));

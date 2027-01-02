@@ -3,10 +3,13 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/chapter_media.dart';
+import '../../models/comic_spreads.dart';
 import '../../models/comic_reading_mode.dart';
 import '../../services/comic_page_layout.dart';
 import '../reader/reader_scroll_anchor.dart';
 import 'comic_image_tile.dart';
+import 'comic_trim.dart';
+import 'comic_decode_pool.dart';
 import 'comic_page_sliver.dart';
 
 /// 漫画页面视图：条漫连续滚动，单页模式按阅读方向翻页。
@@ -28,12 +31,24 @@ class ComicReaderViewport extends StatelessWidget {
     required this.onImageReady,
     required this.onImageFailed,
     required this.onOpenImage,
+    this.spreads,
+    this.quality = 100,
+    this.pool,
+    this.chapterAt,
+    this.fast = false,
+    this.onToggleMenu,
+    this.onTrim,
     required this.pageNumberAt,
     this.chapterTail,
     this.providerFactory,
     this.refresh,
   });
 
+  final ComicSpreads? spreads;
+  final int quality;
+  final ComicDecodePool? pool;
+  final int Function(int)? chapterAt;
+  final bool fast;
   final List<ComicImage> images;
   final int generation;
   final ComicReadingMode mode;
@@ -48,6 +63,8 @@ class ComicReaderViewport extends StatelessWidget {
   final void Function(int index, int width, int height) onImageReady;
   final ValueChanged<int> onImageFailed;
   final ValueChanged<int> onOpenImage;
+  final VoidCallback? onToggleMenu;
+  final void Function(int, double)? onTrim;
   final int Function(int index) pageNumberAt;
   final Widget? chapterTail;
   final ImageProvider<Object> Function(ComicImage image)? providerFactory;
@@ -58,35 +75,65 @@ class ComicReaderViewport extends StatelessWidget {
     builder: (context, constraints) {
       final width = math.min(math.max(constraints.maxWidth, 1.0), 900.0);
       if (mode.isPaged) {
+        final controller = ensurePageController();
         return Directionality(
-          key: ValueKey(mode),
+          // A changed spread map may place the same page on another turn.
+          // Recreate the scroll position with the new initialPage.
+          key: ValueKey((mode, spreads != null, generation, controller)),
           textDirection: TextDirection.ltr,
-          child: _pagedView(width, ensurePageController()),
+          child: _pagedView(context, width, controller),
         );
       }
       return _stripView(width, layoutFor(width));
     },
   );
 
-  Widget _pagedView(double width, PageController controller) =>
-      PageView.builder(
-        key: const ValueKey('comic-reader-paged-view'),
-        controller: controller,
-        allowImplicitScrolling: true,
-        scrollDirection: mode == ComicReadingMode.pageVertical
-            ? Axis.vertical
-            : Axis.horizontal,
-        reverse: mode == ComicReadingMode.pageRightToLeft,
-        itemCount: images.length + (chapterTail == null ? 0 : 1),
-        onPageChanged: onPageChanged,
-        itemBuilder: (context, index) =>
-            index < images.length ? _tile(width, index) : chapterTail!,
+  Widget _pagedView(
+    BuildContext context,
+    double width,
+    PageController controller,
+  ) => PageView.builder(
+    key: const ValueKey('comic-reader-paged-view'),
+    controller: controller,
+    // Avoid keeping three full spreads decoded for a stationary view.
+    allowImplicitScrolling:
+        (spreads == null && !fast) ||
+        MediaQuery.accessibleNavigationOf(context),
+    scrollDirection: mode == ComicReadingMode.pageVertical
+        ? Axis.vertical
+        : Axis.horizontal,
+    reverse: mode == ComicReadingMode.pageRightToLeft,
+    itemCount:
+        (spreads?.length ?? images.length) + (chapterTail == null ? 0 : 1),
+    onPageChanged: onPageChanged,
+    itemBuilder: (context, index) {
+      final map = spreads;
+      if (index >= (map?.length ?? images.length)) return chapterTail!;
+      if (map == null) return _tile(width, index);
+      final pair = map[index];
+      if (pair.second == null) {
+        return KeyedSubtree(
+          key: ValueKey('comic-spread-$index'),
+          child: _tile(width, pair.first),
+        );
+      }
+      return Row(
+        key: ValueKey('comic-spread-$index'),
+        textDirection: mode == ComicReadingMode.pageRightToLeft
+            ? TextDirection.rtl
+            : TextDirection.ltr,
+        children: [
+          Expanded(child: _tile(width / 2, pair.first)),
+          Expanded(child: _tile(width / 2, pair.second!)),
+        ],
       );
+    },
+  );
 
   Widget _stripView(double width, ComicPageLayout layout) => CustomScrollView(
     key: const ValueKey('comic-reader-pages'),
     controller: scrollController,
-    scrollCacheExtent: const ScrollCacheExtent.viewport(1),
+    scrollCacheExtent: ScrollCacheExtent.viewport(fast ? 0.15 : 1),
     semanticChildCount: images.length,
     slivers: [
       ReaderScrollAnchor(
@@ -113,17 +160,26 @@ class ComicReaderViewport extends StatelessWidget {
   Widget _tile(double width, int index) => Center(
     child: SizedBox(
       width: width,
-      child: ComicImageTile(
-        key: ValueKey('comic-image-$generation-$index'),
-        image: images[index],
-        pageNumber: pageNumberAt(index),
-        providerFactory: providerFactory,
-        refresh: refresh == null
-            ? null
-            : (automatic) => refresh!(index, automatic),
-        onReady: (w, h) => onImageReady(index, w, h),
-        onFailure: () => onImageFailed(index),
-        onTap: () => onOpenImage(index),
+      child: ComicTrimScope(
+        enabled: onTrim != null,
+        onScale: (v) => onTrim?.call(index, v),
+        child: ComicImageTile(
+          key: ValueKey('comic-image-$generation-$index'),
+          quality: quality,
+          pool: pool,
+          chapter: chapterAt?.call(index) ?? 0,
+          paged: mode.isPaged,
+          image: images[index],
+          pageNumber: pageNumberAt(index),
+          providerFactory: providerFactory,
+          refresh: refresh == null
+              ? null
+              : (automatic) => refresh!(index, automatic),
+          onReady: (w, h) => onImageReady(index, w, h),
+          onFailure: () => onImageFailed(index),
+          onTap: onToggleMenu ?? () => onOpenImage(index),
+          onLongPress: onToggleMenu == null ? null : () => onOpenImage(index),
+        ),
       ),
     ),
   );

@@ -8,6 +8,7 @@ import 'package:hive_ce/hive.dart';
 
 import 'package:fqapp/models/media_item.dart';
 import 'package:fqapp/pages/cached_library_page.dart';
+import 'package:fqapp/pages/comic_reader_page.dart';
 import 'package:fqapp/pages/library_page.dart';
 import 'package:fqapp/pages/audio_page.dart';
 import 'package:fqapp/pages/player_page.dart';
@@ -709,6 +710,64 @@ void main() {
     });
   }
 
+  for (final scenario in [
+    (id: 'last', kind: 'manga', expected: 2),
+    (id: 'missing', kind: 'manga', expected: 1),
+    (id: 'last', kind: 'book', expected: 1),
+  ]) {
+    testWidgets('已缓存漫画按章节 ID 续读或回退 ${scenario.kind}/${scenario.id}', (
+      tester,
+    ) async {
+      library.replace(
+        CachedLibrarySnapshot([
+          CachedContent(
+            item: MediaItem(
+              id: 'comic',
+              title: '离线漫画',
+              cover: '',
+              author: '',
+              badge: '',
+              ep: '',
+              kind: 'manga',
+            ),
+            chapters: [
+              for (final id in ['missing', 'first', 'last'])
+                Chapter(itemId: id, title: id, volumeName: ''),
+            ],
+            cachedIds: {'first', 'last'},
+            bytes: 20,
+          ),
+        ]),
+      );
+      final observer = _CaptureEntry();
+      final store = MemoryReaderStore(
+        entry: {
+          'id': 'manga:comic',
+          'kind': scenario.kind,
+          'chapterId': scenario.id,
+          'episode': 0,
+          'positionUnit': 'comic-page',
+          'position': 1.5,
+        },
+      );
+      await pumpReaderWidget(
+        tester,
+        app(classic: false, observer: observer, store: store),
+      );
+      await settle(tester);
+      await tester.tap(find.text('已缓存'));
+      await settle(tester);
+      await tester.tap(
+        find.byKey(ValueKey('cached-${library.snapshot.entries.single.key}')),
+      );
+      await settle(tester);
+      final page = observer.entry as ComicReaderPage;
+      expect(page.offlineOnly, isTrue);
+      expect(page.startIndex, scenario.expected);
+      expect(page.readerStore, same(store));
+      await pumpReaderWidget(tester, const SizedBox.shrink());
+    });
+  }
   for (final scenario in [
     (id: 'b', tone: 'voice', resume: true),
     (id: 'b', tone: 'another', resume: false),

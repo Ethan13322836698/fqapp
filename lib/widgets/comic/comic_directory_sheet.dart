@@ -22,7 +22,7 @@ Future<int?> showComicDirectorySheet({
   contentPadding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
   children: [
     SizedBox(
-      height: _listHeight(context, chapters.length),
+      height: _listHeight(context, chapters.length) + 64,
       child: _ComicDirectoryList(
         chapters: chapters,
         currentIndex: currentIndex,
@@ -55,23 +55,114 @@ class _ComicDirectoryListState extends State<_ComicDirectoryList> {
   late final _controller = ScrollController(
     initialScrollOffset: widget.currentIndex * _ComicDirectoryList.itemExtent,
   );
+  final _search = TextEditingController();
+  bool _reversed = false;
+  late List<int> _indices = List.generate(widget.chapters.length, (i) => i);
+
+  void _filter({bool locate = false}) {
+    final query = _search.text.trim().toLowerCase();
+    final indices = [
+      for (var i = 0; i < widget.chapters.length; i++)
+        if (query.isEmpty ||
+            widget.chapters[i].title.toLowerCase().contains(query) ||
+            query == '${i + 1}')
+          i,
+    ];
+    setState(() => _indices = _reversed ? indices.reversed.toList() : indices);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_controller.hasClients) return;
+      final row = locate ? _indices.indexOf(widget.currentIndex) : 0;
+      _controller.jumpTo(
+        (row * _ComicDirectoryList.itemExtent).clamp(
+          0.0,
+          _controller.position.maxScrollExtent,
+        ),
+      );
+    });
+  }
 
   @override
   void dispose() {
+    _search.dispose();
     _controller.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => ListView.builder(
-    controller: _controller,
-    itemExtent: _ComicDirectoryList.itemExtent,
-    itemCount: widget.chapters.length,
-    itemBuilder: (context, index) => _ChapterRow(
-      chapter: widget.chapters[index],
-      index: index,
-      selected: index == widget.currentIndex,
-    ),
+  Widget build(BuildContext context) => Column(
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 0, 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _search,
+                onChanged: (_) => _filter(),
+                decoration: InputDecoration(
+                  hintText: '章节名或序号',
+                  isDense: true,
+                  filled: true,
+                  fillColor: HomePalette.of(context).soft,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    borderSide: BorderSide.none,
+                  ),
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  suffixIcon: _search.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: '清除搜索',
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () {
+                            _search.clear();
+                            _filter();
+                          },
+                        ),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: _reversed ? '正序' : '倒序',
+              icon: Icon(
+                _reversed
+                    ? Icons.arrow_upward_rounded
+                    : Icons.arrow_downward_rounded,
+              ),
+              onPressed: () {
+                _reversed = !_reversed;
+                _filter(locate: true);
+              },
+            ),
+            IconButton(
+              tooltip: '定位当前章',
+              icon: const Icon(Icons.my_location_rounded),
+              onPressed: () {
+                _search.clear();
+                _filter(locate: true);
+              },
+            ),
+          ],
+        ),
+      ),
+      Expanded(
+        child: _indices.isEmpty
+            ? const Center(child: Text('没有匹配的章节'))
+            : ListView.builder(
+                controller: _controller,
+                itemExtent: _ComicDirectoryList.itemExtent,
+                itemCount: _indices.length,
+                itemBuilder: (context, row) {
+                  final index = _indices[row];
+                  return _ChapterRow(
+                    chapter: widget.chapters[index],
+                    index: index,
+                    selected: index == widget.currentIndex,
+                  );
+                },
+              ),
+      ),
+    ],
   );
 }
 

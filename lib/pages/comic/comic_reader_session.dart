@@ -5,6 +5,8 @@ extension _ComicReaderSession on _ComicReaderPageState {
   Future<void> _loadReadingModes() async {
     try {
       final preferences = await SharedPreferences.getInstance();
+      _display = ComicPreferences(preferences, widget.bookId);
+      _readDisplay(initial: true);
       final savedDefault = ComicReadingMode.parse(
         preferences.get(_ComicReaderPageState._defaultReadingModeKey),
       );
@@ -14,6 +16,7 @@ extension _ComicReaderSession on _ComicReaderPageState {
       _comicMode =
           ComicReadingMode.parse(preferences.get(_comicModeKey)) ??
           ComicReadingMode.inherit;
+      _syncSpreads();
       if (ReaderDevice.supportsOrientation) {
         _menuSettings = ReaderMenuSettings.fromPreferences(preferences);
         if (mounted) _syncOrientation();
@@ -53,9 +56,12 @@ extension _ComicReaderSession on _ComicReaderPageState {
     _pageController?.dispose();
     _pageController = null;
     _imageRequest?.cancel();
-    _nextImageRequest?.cancel();
+    _joining?.request.cancel();
+    _stripAnchor = null;
+    _spreads = null;
     _cancelRefreshes();
-    _nextImageRequest = null;
+    _pool.moveTo(_chapterIndex);
+    _joining = null;
     _setState(() {
       _loading = true;
       _error = null;
@@ -78,8 +84,9 @@ extension _ComicReaderSession on _ComicReaderPageState {
     try {
       await _readingModesReady;
       if (!mounted || generation != _loadGeneration) return;
-      final request = _imageRequest = BackendRequest();
-      final images = await _requestChapterImages(chapter, request);
+      final flight = _takeChapter(_chapterIndex);
+      _imageRequest = flight.request;
+      final images = await flight.pages;
       if (!mounted || generation != _loadGeneration) return;
       final saved = await history;
       if (!mounted || generation != _loadGeneration) return;
@@ -94,11 +101,19 @@ extension _ComicReaderSession on _ComicReaderPageState {
       _setState(() {
         _images = List.unmodifiable(images);
         _ratios = images.map(_initialRatio).toList();
-        _spans.add((chapter: _chapterIndex, start: 0, length: images.length));
+        _spans.add((
+          chapter: _chapterIndex,
+          start: 0,
+          length: images.length,
+          epoch: flight.epoch,
+          age: flight.age,
+        ));
         _visiblePage = position.floor().clamp(0, images.length - 1);
         _lastReadPage = _visiblePage;
         _restoreAnchor = _pagedMode ? null : position;
-        _lastPosition = _pagedMode ? _visiblePage.toDouble() : position;
+        if (_dualActive && !_chosenMode.isPaged) _stripAnchor = position;
+        _lastPosition =
+            _stripAnchor ?? (_pagedMode ? _visiblePage.toDouble() : position);
         ++_layoutRevision;
         _loading = false;
       });
@@ -159,12 +174,12 @@ extension _ComicReaderSession on _ComicReaderPageState {
     return images;
   }
 
-  void _cancelRefreshes() {
+  void _cancelRefreshes({bool keepAttempts = false}) {
     for (final flight in _refreshes.values) {
       flight.request.cancel();
     }
     _refreshes.clear();
-    _autoRefreshed.clear();
+    if (!keepAttempts) _autoRefreshed.clear();
   }
 
   // A signed URL can expire and a local /src file can be pruned. Re-fetch
@@ -175,6 +190,7 @@ extension _ComicReaderSession on _ComicReaderPageState {
     bool automatic,
   ) async {
     if (!mounted ||
+        !_appActive ||
         generation != _loadGeneration ||
         widget.offlineOnly ||
         index >= _images.length) {
@@ -200,6 +216,7 @@ extension _ComicReaderSession on _ComicReaderPageState {
     try {
       final pages = await flight.pages;
       if (!mounted ||
+          flight.request.isCancelled ||
           generation != _loadGeneration ||
           pages.length != span.length) {
         return null;
@@ -234,40 +251,55 @@ extension _ComicReaderSession on _ComicReaderPageState {
   int _pageNumberAt(int page) => page - _spanAt(page).start + 1;
 
   bool get _hasFollowingChapter =>
-      _spans.isNotEmpty && _spans.last.chapter + 1 < widget.chapters.length;
+      _continuous &&
+      _spans.isNotEmpty &&
+      _spans.last.chapter + 1 < widget.chapters.length;
 
   Future<void> _joinNextChapter({bool retry = false}) async {
-    if (!_hasFollowingChapter || _nextImageRequest != null) return;
+    if (!_appActive || !_hasFollowingChapter || _joining != null) return;
     if (!retry && _nextChapterError != null) return;
     final index = _spans.last.chapter + 1;
     final generation = _loadGeneration;
-    final request = BackendRequest();
+    // A settings toggle may detach and then reattach the very same flight.
+    final ticket = ++_joinTicket;
+    final flight = _takeChapter(index);
     _setState(() {
-      _nextImageRequest = request;
+      _joining = flight;
       _nextChapterError = null;
     });
     try {
-      final images = await _requestChapterImages(
-        widget.chapters[index],
-        request,
-      );
-      if (!mounted || generation != _loadGeneration) return;
+      final images = await flight.pages;
+      if (!mounted ||
+          generation != _loadGeneration ||
+          ticket != _joinTicket ||
+          !identical(_joining, flight)) {
+        return;
+      }
       _setState(() {
         _spans.add((
           chapter: index,
           start: _images.length,
+          epoch: flight.epoch,
+          age: flight.age,
           length: images.length,
         ));
         _images = List.unmodifiable([..._images, ...images]);
         _ratios.addAll(images.map(_initialRatio));
-        _nextImageRequest = null;
+        _remapSpreads();
+        _joining = null;
         ++_layoutRevision;
       });
       if (_pagedMode) _scheduleRestore();
+      _warmNext();
     } catch (error) {
-      if (!mounted || generation != _loadGeneration) return;
+      if (!mounted ||
+          generation != _loadGeneration ||
+          ticket != _joinTicket ||
+          !identical(_joining, flight)) {
+        return;
+      }
       _setState(() {
-        _nextImageRequest = null;
+        _joining = null;
         _nextChapterError = userFacingError(error);
       });
     }
@@ -281,6 +313,16 @@ extension _ComicReaderSession on _ComicReaderPageState {
         : 2 / 3;
   }
 
+  double _anchoredPage(int page) {
+    final anchor = _stripAnchor;
+    if (anchor != null &&
+        _images.isNotEmpty &&
+        anchor.floor().clamp(0, _images.length - 1) == page) {
+      return anchor;
+    }
+    return page.toDouble();
+  }
+
   double _logicalPosition() {
     if (_pagedMode) {
       final controller = _pageController;
@@ -288,10 +330,21 @@ extension _ComicReaderSession on _ComicReaderPageState {
         final page = controller.page;
         if (page != null && page.isFinite) {
           // 等待下一章的提示页不计入阅读进度。
+          final map = _turns;
+          if (map != null) {
+            final turn = page.round().clamp(0, map.length - 1);
+            final pair = map[turn];
+            final logical = pair.second == _visiblePage
+                ? _visiblePage
+                : pair.first;
+            return _anchoredPage(logical);
+          }
           return page.roundToDouble().clamp(0.0, _images.length - 1.0);
         }
       }
-      return _visiblePage.toDouble();
+      // Multiple profile changes can detach the controller before switching
+      // back to the strip. Its fractional position is still valid.
+      return _anchoredPage(_visiblePage);
     }
     if (_layout == null || !_scroll.hasClients) return _lastPosition;
     final scroll = _scroll.position;
@@ -304,6 +357,49 @@ extension _ComicReaderSession on _ComicReaderPageState {
     return _layout!.positionAtOffset(scroll.pixels);
   }
 
+  void _setSmartSpreads(bool value) {
+    if (value == _smartSpreads) return;
+    _smartSpreads = value;
+    _remapSpreads();
+  }
+
+  // Never interpret the old physical turn using a newly computed pairing.
+  // Keep the exact logical page (including a selected second page) and the
+  // strip's fractional anchor. Appending a chapter normally changes neither.
+  void _remapSpreads() {
+    final old = _spreads;
+    _spreads = null;
+    if (!_dualActive || old == null || _images.isEmpty) return;
+    if (old.turnOf(_visiblePage) != _turns!.turnOf(_visiblePage)) {
+      _resetComicLayout(_visiblePage.toDouble());
+    }
+  }
+
+  // Offline pages frequently have no dimensions until first decode. Fold
+  // changes from both sides into one remap after the current drag settles.
+  void _deferSpreadRemap(ComicSpreads old) {
+    void apply() {
+      if (!mounted || !identical(_spreads, old)) return;
+      final controller = _pageController;
+      if (controller != null && controller.hasClients) {
+        final scrolling = controller.position.isScrollingNotifier;
+        if (scrolling.value) {
+          void onStop() {
+            if (scrolling.value) return;
+            scrolling.removeListener(onStop);
+            WidgetsBinding.instance.scheduleFrameCallback((_) => apply());
+          }
+
+          scrolling.addListener(onStop);
+          return;
+        }
+      }
+      _setState(_remapSpreads);
+    }
+
+    WidgetsBinding.instance.scheduleFrameCallback((_) => apply());
+  }
+
   void _updateImageSize(int generation, int index, int width, int height) {
     if (!mounted || generation != _loadGeneration || index >= _images.length) {
       return;
@@ -311,7 +407,15 @@ extension _ComicReaderSession on _ComicReaderPageState {
     final newlyReady = _readyImages.add(index);
     final ratio = (width / height).clamp(0.01, 20.0);
     if ((_ratios[index] - ratio).abs() > 0.0001) {
+      final orientationChanged = (_ratios[index] > 1) != (ratio > 1);
       _ratios[index] = ratio;
+      if (_smartSpreads && orientationChanged && _spreads != null) {
+        if (_dualActive) {
+          _deferSpreadRemap(_spreads!);
+        } else {
+          _spreads = null;
+        }
+      }
       // Image listeners report during post-frame callbacks. Invalidate only
       // the strip and fold all sizes received before its next layout together.
       final dirty = _builtLayoutRevision != _layoutRevision;
@@ -347,7 +451,10 @@ extension _ComicReaderSession on _ComicReaderPageState {
       Iterable<double>.generate(
         _ratios.length,
         (i) =>
-            (width / _ratios[i]).clamp(96.0, width * 100) +
+            (width /
+                    _ratios[i] *
+                    (_trimBorders ? (_trimScale[_images[i]] ?? 1) : 1))
+                .clamp(96.0, width * 100) +
             (i < _ratios.length - 1 ? pageGap : 0),
       ),
     );
@@ -427,7 +534,9 @@ extension _ComicReaderSession on _ComicReaderPageState {
     final position = _logicalPosition();
     final page = position.floor().clamp(0, _images.length - 1);
     final chapter = _spanAt(page).chapter;
+    if (_visiblePage != page) _stripAnchor = null;
     if (_visiblePage != page || _chapterIndex != chapter) {
+      _updateWindow(chapter, page);
       _setState(() {
         _visiblePage = page;
         _chapterIndex = chapter;
@@ -441,6 +550,7 @@ extension _ComicReaderSession on _ComicReaderPageState {
       _sessionActive = false;
       return;
     }
+    _warmNext();
     final changedChapter = _spanAt(_lastReadPage).chapter != chapter;
     _lastReadPage = page;
     _lastPosition = position;
@@ -476,7 +586,7 @@ extension _ComicReaderSession on _ComicReaderPageState {
 
   /// 翻页模式的位置回调：与滚动模式共用同一套记录/保存路径。
   void _onPageChanged(int page) {
-    if (page >= _images.length) {
+    if (page >= (_turns?.length ?? _images.length)) {
       unawaited(_joinNextChapter());
       return;
     }
@@ -501,6 +611,7 @@ extension _ComicReaderSession on _ComicReaderPageState {
       } else {
         _comicMode = mode;
       }
+      _syncSpreads();
       if (oldMode == _readingMode || _images.isEmpty) return;
       staleController = _pageController;
       _pageController = null;
@@ -579,10 +690,17 @@ extension _ComicReaderSession on _ComicReaderPageState {
     );
     final isLastChapter = span.chapter >= widget.chapters.length - 1;
     final pagedLastPage =
-        _pagedMode && isLastChapter && _lastReadPage >= _images.length - 1;
+        _pagedMode &&
+        isLastChapter &&
+        (_lastReadPage >= _images.length - 1 ||
+            (_turns != null &&
+                _turns![_turns!.turnOf(_lastReadPage)].second ==
+                    _images.length - 1 &&
+                _readyImages.contains(_images.length - 1)));
     final completed =
         pagedLastPage ||
-        (isLastChapter &&
+        (!_pagedMode &&
+            isLastChapter &&
             span.length > 0 &&
             chapterPosition / span.length >= 0.95);
     await _history.save({
@@ -621,11 +739,13 @@ extension _ComicReaderSession on _ComicReaderPageState {
     unawaited(
       _saveProgress(),
     ); // Snapshot is captured before changing chapters.
+    _retainWindow(index, includeCurrent: true);
     _setState(() => _chapterIndex = index);
     unawaited(_loadChapter());
   }
 
   void _reloadChapter() {
+    _clearAhead();
     _settleReadTime();
     unawaited(_saveProgress());
     unawaited(_loadChapter());
@@ -643,12 +763,15 @@ extension _ComicReaderSession on _ComicReaderPageState {
   Future<void> _showImage(int index) {
     final generation = _loadGeneration;
     final image = _images[index];
+    final chapter = _spanAt(index).chapter;
     final pageNumber = _pageNumberAt(index);
     final ratio = _ratios[index];
     return Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => ComicImageViewer(
           image: image,
+          pool: _pool,
+          chapter: chapter,
           pageNumber: pageNumber,
           providerFactory: widget.imageProviderFactory,
           aspectRatio: ratio,
@@ -664,7 +787,7 @@ extension _ComicReaderSession on _ComicReaderPageState {
     if (_pageController case final controller?) return controller;
     _scheduleRestore();
     return _pageController = PageController(
-      initialPage: _visiblePage,
+      initialPage: _turns?.turnOf(_visiblePage) ?? _visiblePage,
       keepPage: false,
     );
   }
