@@ -1,5 +1,6 @@
 import 'package:flutter_miuix/miuix.dart'
     show
+        MiuixBackdrop,
         MiuixGlassNavigationBar,
         MiuixGlassNavigationItem,
         MiuixNavigationBar,
@@ -13,15 +14,16 @@ import '../../l10n/app_localizations.dart';
 import '../../services/app_theme.dart';
 import '../home/home_design.dart';
 
-/// KernelSU 风格 Miuix 底部导航栏：常规模式使用 `flutter_miuix` 的悬浮
-/// [MiuixGlassNavigationBar]（对齐 `BottomBarMiuix.kt`），墨水屏/高对比度回退平面
-/// [MiuixNavigationBar]。
+/// KernelSU 风格 Miuix 底部导航栏：常规模式使用 `flutter_miuix` 的悬浮柔光玻璃
+/// [MiuixGlassNavigationBar]（配合 [MiuixBackdrop] 实时背景模糊与边缘高光），
+/// 墨水屏与高对比度回退平面 [MiuixNavigationBar]。
 class MiuixShellDock extends StatefulWidget {
   const MiuixShellDock({
     super.key,
     required this.selectedIndex,
     required this.onSelected,
     required this.overVideo,
+    this.backdrop,
     this.showDrama = true,
     this.tabs,
     this.opacity,
@@ -31,6 +33,7 @@ class MiuixShellDock extends StatefulWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final bool overVideo;
+  final MiuixBackdrop? backdrop;
   final bool showDrama;
   final List<int>? tabs;
   final double? opacity;
@@ -81,12 +84,8 @@ class _MiuixShellDockState extends State<MiuixShellDock> {
     final brightness = darkSurface && !eink
         ? Brightness.dark
         : Brightness.light;
-    final colors = AppTheme.miuixColors(brightness);
-    final miuixData = MiuixThemeData.of(
-      brightness,
-      lightColors: colors,
-      darkColors: colors,
-    );
+    final miuixData = MiuixThemeData.of(brightness);
+    final colors = miuixData.colors;
     final items = _itemsFor(context);
 
     if (eink || highContrast) {
@@ -147,6 +146,7 @@ class _MiuixShellDockState extends State<MiuixShellDock> {
                 onPointerDown: (_) => _selectedOnPointer = false,
                 onPointerUp: _handlePointerUp,
                 child: MiuixGlassNavigationBar(
+                  backdrop: widget.backdrop,
                   alpha: widget.opacity ?? 1,
                   selectedIndex: widget.selectedIndex,
                   selectedColor: colors.primary,

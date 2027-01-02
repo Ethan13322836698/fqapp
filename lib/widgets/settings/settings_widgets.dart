@@ -1,7 +1,6 @@
 import '../tablet_layout.dart';
 import '../theme_backdrop.dart';
 import '../../services/app_style_tokens.dart';
-import '../../services/app_theme.dart';
 import 'package:flutter_miuix/miuix.dart'
     show MiuixSquircleBorder, MiuixSwitch, MiuixTheme, MiuixThemeData;
 import 'package:material_3_expressive/material_3_expressive.dart'
@@ -568,7 +567,11 @@ class SettingsRow extends StatelessWidget {
     final minimal = palette.isMinimal;
     final flatArchive = palette.isArchive && AppUiScope.isAvailable(context);
     final flatStyle =
-        spliced || minimal || flatArchive || palette.isExpressive || palette.isMiuix;
+        spliced ||
+        minimal ||
+        flatArchive ||
+        palette.isExpressive ||
+        palette.isMiuix;
     final trailing = _buildTrailing(context, palette, polished);
     final content = ConstrainedBox(
       constraints: BoxConstraints(
@@ -868,16 +871,10 @@ class _SettingsSwitchState extends State<SettingsSwitch> {
       );
     }
     if (palette.useMiuixLayout(context)) {
-      final brightness = Theme.of(context).brightness;
-      final colors = AppTheme.miuixColors(brightness);
       return Semantics(
         label: semanticLabel,
         child: MiuixTheme(
-          data: MiuixThemeData.of(
-            brightness,
-            lightColors: colors,
-            darkColors: colors,
-          ),
+          data: MiuixThemeData.of(Theme.of(context).brightness),
           child: MiuixSwitch(
             key: switchKey,
             value: value,

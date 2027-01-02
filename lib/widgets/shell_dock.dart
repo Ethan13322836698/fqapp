@@ -1,4 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter_miuix/miuix.dart' show MiuixBackdrop;
 import 'package:material_ui/material_ui.dart';
 
 import '../services/shell_layout.dart';
@@ -28,6 +29,7 @@ class ShellDock extends StatelessWidget {
     required this.onSelected,
     required this.overVideo,
     required this.staticMaterial,
+    this.miuixBackdrop,
     this.animating = false,
     this.showDrama = true,
   });
@@ -42,6 +44,7 @@ class ShellDock extends StatelessWidget {
   /// 改用上游轻量模式的同色底板。
   final bool staticMaterial;
 
+  final MiuixBackdrop? miuixBackdrop;
   final bool animating;
   final bool showDrama;
   final ShellLayout layout;
@@ -204,6 +207,7 @@ class ShellDock extends StatelessWidget {
     if (tokens.isMiuix) {
       return MiuixShellDock(
         tabs: _tabs,
+        backdrop: opaque || staticMaterial ? null : miuixBackdrop,
         opacity: opaque ? 1 : layout.opacity,
         bottomInset: layout.bottomInset ?? 0,
         selectedIndex: _displayIndex,

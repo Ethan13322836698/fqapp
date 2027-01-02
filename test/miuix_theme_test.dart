@@ -1,5 +1,9 @@
 import 'package:flutter_miuix/miuix.dart'
-    show MiuixGlassNavigationBar, MiuixSwitch;
+    show
+        MiuixGlassNavigationBar,
+        MiuixLayerBackdrop,
+        MiuixLayerBackdropCapture,
+        MiuixSwitch;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,6 +14,7 @@ import 'package:fqapp/pages/theme_page.dart';
 import 'package:fqapp/services/app_style_tokens.dart';
 import 'package:fqapp/services/app_theme.dart';
 import 'package:fqapp/services/app_theme_style.dart';
+import 'package:fqapp/services/appearance_preferences.dart';
 import 'package:fqapp/services/sync/sync_document.dart';
 import 'package:fqapp/widgets/app_ui/app_ui_scope.dart';
 import 'package:fqapp/widgets/home/classic_home_feed_states.dart';
@@ -45,7 +50,9 @@ void main() {
     expect(AppThemeStyle.fromStorage('unknown'), AppThemeStyle.archive);
     expect(AppThemeStyle.fromStorage('miuix'), AppThemeStyle.miuix);
 
-    final defaultStore = AppThemeStyleStore(missingStyle: AppThemeStyle.classic);
+    final defaultStore = AppThemeStyleStore(
+      missingStyle: AppThemeStyle.classic,
+    );
     addTearDown(defaultStore.dispose);
     await defaultStore.load();
     expect(defaultStore.value, AppThemeStyle.classic);
@@ -330,5 +337,77 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Miuix'), findsWidgets);
+    expect(find.text('系统动态取色'), findsNothing);
+    expect(find.text('主题色'), findsNothing);
   });
+
+  test(
+    'miuix ignores Monet seed and keeps fixed flutter_miuix palette',
+    () async {
+      await AppearancePreferences.instance.setExpressiveSeed(
+        const Color(0xFF00AA55),
+      );
+      addTearDown(() => AppearancePreferences.instance.setExpressiveSeed(null));
+
+      final light = AppTheme.createTheme(
+        Brightness.light,
+        style: AppThemeStyle.miuix,
+      );
+      final dark = AppTheme.createTheme(
+        Brightness.dark,
+        style: AppThemeStyle.miuix,
+      );
+      expect(light.colorScheme.primary, AppTheme.miuixAccent);
+      expect(dark.colorScheme.primary, AppTheme.miuixAccentDark);
+      expect(
+        AppTheme.miuixColors(Brightness.light).primary,
+        const Color(0xFF3482FF),
+      );
+      expect(
+        AppTheme.miuixColors(Brightness.dark).primary,
+        const Color(0xFF277AF7),
+      );
+    },
+  );
+
+  testWidgets(
+    'MiuixShellDock forwards MiuixLayerBackdrop into MiuixGlassNavigationBar',
+    (tester) async {
+      final store = AppThemeStyleStore()..value = AppThemeStyle.miuix;
+      final backdrop = MiuixLayerBackdrop();
+      addTearDown(store.dispose);
+      addTearDown(backdrop.dispose);
+
+      await tester.pumpWidget(
+        AppUiHost(
+          store: store,
+          home: Scaffold(
+            extendBody: true,
+            body: MiuixLayerBackdropCapture(
+              backdrop: backdrop,
+              child: const ColoredBox(
+                color: Color(0xFFF7F7F7),
+                child: SizedBox.expand(),
+              ),
+            ),
+            bottomNavigationBar: ShellDock(
+              selectedIndex: 0,
+              onSelected: (_) {},
+              showDrama: true,
+              overVideo: false,
+              staticMaterial: false,
+              miuixBackdrop: backdrop,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final nav = tester.widget<MiuixGlassNavigationBar>(
+        find.byType(MiuixGlassNavigationBar),
+      );
+      expect(nav.backdrop, same(backdrop));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

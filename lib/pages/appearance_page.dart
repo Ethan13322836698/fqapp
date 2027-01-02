@@ -324,8 +324,7 @@ class _AppearancePageState extends State<AppearancePage> {
                       ),
                     if (builtIn &&
                         !ink &&
-                        (store.value == AppThemeStyle.expressive ||
-                            store.value == AppThemeStyle.miuix) &&
+                        store.value == AppThemeStyle.expressive &&
                         prefs.systemAccent != null)
                       SettingsRow(
                         icon: Icons.color_lens_rounded,
@@ -345,8 +344,7 @@ class _AppearancePageState extends State<AppearancePage> {
                       ),
                     if (builtIn &&
                         !ink &&
-                        (store.value == AppThemeStyle.expressive ||
-                            store.value == AppThemeStyle.miuix) &&
+                        store.value == AppThemeStyle.expressive &&
                         !prefs.hasSystemColor)
                       SettingsRow(
                         key: const ValueKey('expressive-seed'),

@@ -570,46 +570,17 @@ class AppTheme {
     );
   }
 
-  static final _miuixCache = <Brightness, miuix.MiuixColors>{};
-  static Color? _lastMiuixSeed;
-
-  /// KernelSU 风格 Miuix 配色：开启系统动态取色或自选主题色时通过 `miuixColorsFromSeed`
-  /// 生成 Monet 色板，否则使用原版 `lightColorScheme()` / `darkColorScheme()`。
-  static miuix.MiuixColors miuixColors(Brightness brightness) {
-    final isDark = brightness == Brightness.dark;
-    final prefs = AppearancePreferences.instance;
-    final seed = prefs.hasSystemColor
-        ? prefs.systemAccent
-        : prefs.expressiveSeed;
-    if (seed == null) {
-      return isDark ? miuix.darkColorScheme() : miuix.lightColorScheme();
-    }
-    if (_lastMiuixSeed != seed) {
-      _miuixCache.clear();
-      _lastMiuixSeed = seed;
-    }
-    return _miuixCache.putIfAbsent(
-      brightness,
-      () => miuix.miuixColorsFromSeed(
-        seed: seed,
-        paletteStyle: miuix.MiuixThemePaletteStyle.tonalSpot,
-        dark: isDark,
-      ),
-    );
-  }
+  static miuix.MiuixColors miuixColors(Brightness brightness) =>
+      brightness == Brightness.dark
+      ? miuix.darkColorScheme()
+      : miuix.lightColorScheme();
 
   static ThemeData _miuixTheme(Brightness brightness, bool oled) {
     const tokens = AppStyleTokens.miuix();
     final isDark = brightness == Brightness.dark;
-    final prefs = AppearancePreferences.instance;
-    final monet = prefs.hasSystemColor || prefs.expressiveSeed != null;
     final mc = miuixColors(brightness);
-    final primary = monet
-        ? mc.primary
-        : (isDark ? miuixAccentDark : miuixAccent);
-    final onPrimary = monet
-        ? mc.onPrimary
-        : (isDark ? const Color(0xFF0A192F) : mc.onPrimary);
+    final primary = isDark ? miuixAccentDark : miuixAccent;
+    final onPrimary = isDark ? const Color(0xFF0A192F) : mc.onPrimary;
     final canvas = oled ? Colors.black : mc.surface;
     final surface = oled ? const Color(0xFF0C0C0E) : mc.surfaceContainer;
     final surfaceContainerLow = oled
@@ -633,17 +604,13 @@ class AppTheme {
       primary: primary,
       onPrimary: onPrimary,
       primaryContainer: mc.tertiaryContainer,
-      onPrimaryContainer: monet
-          ? mc.onTertiaryContainer
-          : (isDark ? mc.onPrimaryVariant : const Color(0xFF14489E)),
-      secondary: monet
-          ? mc.primaryVariant
-          : (isDark ? const Color(0xFF70A7FF) : mc.primary),
+      onPrimaryContainer: isDark
+          ? mc.onPrimaryVariant
+          : const Color(0xFF14489E),
+      secondary: isDark ? const Color(0xFF70A7FF) : mc.primary,
       onSecondary: onPrimary,
       secondaryContainer: mc.tertiaryContainer,
-      onSecondaryContainer: monet
-          ? mc.onTertiaryContainer
-          : (isDark ? mc.onPrimaryVariant : primary),
+      onSecondaryContainer: isDark ? mc.onPrimaryVariant : primary,
       tertiary: isDark ? mc.sliderKeyPointForeground : mc.primary,
       onTertiary: onPrimary,
       tertiaryContainer: mc.tertiaryContainer,
