@@ -403,7 +403,11 @@ class ThemeBackup {
   // Keep the fallback in their allowlist and carry the exact style separately.
   static Map<String, dynamic> packageForV1(Map<String, dynamic> package) =>
       isV2Style(package['baseStyle'])
-      ? {...package, 'baseStyle': 'classic', 'baseStyleV2': package['baseStyle']}
+      ? {
+          ...package,
+          'baseStyle': 'classic',
+          'baseStyleV2': package['baseStyle'],
+        }
       : package;
 
   /// Only call on a freshly decoded, owned copy of a package.
@@ -510,8 +514,7 @@ class ThemeBackup {
       einkMode: eink as bool?,
       oledMode: oled as bool?,
       themeTransitionEnabled: transition as bool?,
-      appThemeStyle:
-          style == 'classic' && isV2Style(raw['appThemeStyleV2'])
+      appThemeStyle: style == 'classic' && isV2Style(raw['appThemeStyleV2'])
           ? raw['appThemeStyleV2'] as String
           : style as String?,
       selectedPackageId: selectedId as String?,
