@@ -120,8 +120,9 @@ class WenkuTonalColors extends ThemeExtension<WenkuTonalColors> {
     if (style != AppThemeStyle.archive) {
       final background = switch (style) {
         AppThemeStyle.expressive => scheme.surface,
-        AppThemeStyle.miuix =>
-          dark ? const Color(0xFF101012) : const Color(0xFFF7F7F7),
+        AppThemeStyle.miuix => AppTheme.miuixColors(
+          dark ? Brightness.dark : Brightness.light,
+        ).surface,
         AppThemeStyle.minimal =>
           dark ? const Color(0xFF111113) : const Color(0xFFF2F3F5),
         AppThemeStyle.study =>

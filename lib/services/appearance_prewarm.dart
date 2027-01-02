@@ -68,7 +68,8 @@ Future<void> primeAppearance({
   final accent = appearance.refreshSystemAccent();
   await loadPreferences();
   // 只有使用系统色的内置灵动主题需要等取色结果，其他主题在后台缓存即可。
-  if (store.value == AppThemeStyle.expressive &&
+  if ((store.value == AppThemeStyle.expressive ||
+          store.value == AppThemeStyle.miuix) &&
       store.selectedId == null &&
       !einkModeNotifier.value &&
       appearance.useSystemColor) {

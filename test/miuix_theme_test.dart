@@ -1,5 +1,5 @@
 import 'package:flutter_miuix/miuix.dart'
-    show MiuixNavigationBar, MiuixSwitch;
+    show MiuixGlassNavigationBar, MiuixSwitch;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -76,7 +76,7 @@ void main() {
       Brightness.dark,
       style: AppThemeStyle.miuix,
     );
-    expect(dark.scaffoldBackgroundColor, const Color(0xFF101012));
+    expect(dark.scaffoldBackgroundColor, Colors.black);
     expect(dark.colorScheme.surface, const Color(0xFF242424));
     expect(dark.colorScheme.primary, AppTheme.miuixAccentDark);
 
@@ -220,7 +220,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(MiuixShellDock), findsOneWidget);
-    expect(find.byType(MiuixNavigationBar), findsOneWidget);
+    expect(find.byType(MiuixGlassNavigationBar), findsOneWidget);
 
     for (final label in ['首页', '短剧', '书架', '我的']) {
       await tester.tap(find.text(label));

@@ -636,7 +636,8 @@ class _FqAppState extends State<FqApp> {
                     // Brightness changes have their own snapshot reveal. A
                     // seed change instead interpolates the live Material palette.
                     final seed =
-                        _styleStore.value == AppThemeStyle.expressive &&
+                        (_styleStore.value == AppThemeStyle.expressive ||
+                                _styleStore.value == AppThemeStyle.miuix) &&
                             _styleStore.selectedId == null &&
                             !eink
                         ? AppTheme.expressiveSeed
@@ -1855,19 +1856,11 @@ class _RootShellState extends State<RootShell> with TickerProviderStateMixin {
                       ? Colors.black
                       : (!tablet && palette.isMinimal
                             ? palette.surface
-                            : !tablet && palette.isMiuix
-                            ? (palette.dark && !palette.oled
-                                  ? const Color(0xFF18181A)
-                                  : palette.canvas)
                             : palette.canvas),
                   systemNavigationBarDividerColor: dramaOnVideo
                       ? Colors.black
                       : (!tablet && palette.isMinimal
                             ? palette.surface
-                            : !tablet && palette.isMiuix
-                            ? (palette.dark && !palette.oled
-                                  ? const Color(0xFF18181A)
-                                  : palette.canvas)
                             : palette.canvas),
                   systemNavigationBarIconBrightness: lightSystemIcons
                       ? Brightness.light

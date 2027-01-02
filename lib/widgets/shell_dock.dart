@@ -97,7 +97,7 @@ class ShellDock extends StatelessWidget {
     final tokens = AppStyleTokens.of(context);
     final configured = presentation?.dock;
     final expressive = AppUiScope.isExpressive(context);
-    final docked = expressive || tokens.isMinimal || tokens.isMiuix;
+    final docked = expressive || tokens.isMinimal;
     final floating = layout.floating ?? configured?.floating ?? !docked;
     final opaque =
         !PerformanceScope.of(context).blur ||
